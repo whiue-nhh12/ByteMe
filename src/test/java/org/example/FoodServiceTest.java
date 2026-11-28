@@ -2,6 +2,8 @@ package org.example;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.*;
 
 import java.math.BigDecimal;
@@ -9,6 +11,7 @@ import java.util.List;
 import java.util.Optional;
 import org.example.dto.FoodDto;
 import org.example.common.BusinessException;
+import org.example.common.ConcurrencyControl;
 import org.example.dto.FoodRequest;
 import org.example.entity.Food;
 import org.example.repository.CategoryRepository;
@@ -19,7 +22,8 @@ import org.junit.jupiter.api.Test;
 class FoodServiceTest {
     private final FoodRepository foods = mock(FoodRepository.class);
     private final CategoryRepository categories = mock(CategoryRepository.class);
-    private final FoodService service = new FoodService(foods, categories);
+    private final FoodService service = new FoodService(foods, categories, ConcurrencyControl.ENABLED);
+    private final FoodService phase1 = new FoodService(foods, categories, ConcurrencyControl.DISABLED);
 
     private static FoodRequest request(String name) {
         return request(1L, name);
@@ -154,5 +158,18 @@ class FoodServiceTest {
         service.releaseStock(2, 3);
         verify(foods).increaseStock(2, 3, Integer.MAX_VALUE - 3);
         assertError(BusinessException.Type.NOT_FOUND, "FOOD_NOT_FOUND", () -> service.releaseStock(3, 1));
+    }
+
+    @Test void disabledConcurrencyControlUsesPhaseOneReadThenWrite() {
+        var food = food(4, 3, "ACTIVE");
+        when(foods.findById(4L)).thenReturn(Optional.of(food));
+
+        assertEquals(1, phase1.reserveStock(4, 2).stockQuantity());
+        assertEquals(1, food.getStockQuantity());
+        assertError(BusinessException.Type.CONFLICT, "INSUFFICIENT_STOCK", () -> phase1.reserveStock(4, 2));
+        phase1.releaseStock(4, 2);
+        assertEquals(3, food.getStockQuantity());
+        verify(foods, never()).decreaseStock(anyLong(), anyInt());
+        verify(foods, never()).increaseStock(anyLong(), anyInt(), anyInt());
     }
 }

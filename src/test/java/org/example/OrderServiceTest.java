@@ -12,6 +12,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.example.service.CartService;
 import org.example.common.BusinessException;
+import org.example.common.ConcurrencyControl;
 import org.example.dto.FoodDto;
 import org.example.service.FoodService;
 import org.example.dto.*;
@@ -35,6 +36,7 @@ class OrderServiceTest {
     FoodService foods;
     CheckoutIdempotencyRepository keys;
     OrderService service;
+    OrderService phase1;
 
     @BeforeEach void setUp() {
         orders = mock(OrderRepository.class);
@@ -42,7 +44,10 @@ class OrderServiceTest {
         foods = mock(FoodService.class);
         keys = mock(CheckoutIdempotencyRepository.class);
         var idempotency = new CheckoutIdempotencyService(keys, new ObjectMapper().findAndRegisterModules());
-        service = new OrderService(orders, carts, foods, idempotency, Clock.fixed(NOW, ZoneOffset.UTC));
+        service = new OrderService(orders, carts, foods, idempotency, ConcurrencyControl.ENABLED,
+                Clock.fixed(NOW, ZoneOffset.UTC));
+        phase1 = new OrderService(orders, carts, foods, idempotency, ConcurrencyControl.DISABLED,
+                Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     static CreateOrderRequest dineIn() {
@@ -354,5 +359,29 @@ class OrderServiceTest {
         assertCode("EMPTY_CART", () -> service.create(CUSTOMER, dineIn(), null));
         verify(carts, never()).lockForCheckout(anyLong());
         verifyNoInteractions(keys);
+    }
+
+    @Test void disabledConcurrencyControlIgnoresKeyAndKeepsCartOrder() {
+        var cart = new LinkedHashMap<Long, Integer>();
+        cart.put(5L, 1);
+        cart.put(1L, 2);
+        when(carts.getItemsForCheckout(4)).thenReturn(cart);
+        when(foods.reserveStock(1, 2)).thenReturn(food(1, "Phở", "65000.00"));
+        when(foods.reserveStock(5, 1)).thenReturn(food(5, "Trà", "25000.00"));
+        when(orders.save(any())).thenAnswer(call -> call.getArgument(0));
+
+        phase1.create(CUSTOMER, dineIn(), "not a valid key but ignored");
+
+        var order = inOrder(foods);
+        order.verify(foods).reserveStock(5, 1);
+        order.verify(foods).reserveStock(1, 2);
+        verify(carts, never()).lockForCheckout(anyLong());
+        verifyNoInteractions(keys);
+    }
+
+    @Test void disabledConcurrencyControlReadsOrderWithoutLockAndRejectsRepeatedCancel() {
+        when(orders.findById(1001L)).thenReturn(Optional.of(order(OrderType.DINE_IN, OrderStatus.CANCELLED)));
+        assertCode("INVALID_ORDER_TRANSITION", () -> phase1.cancel(CUSTOMER, 1001));
+        verify(orders, never()).findByIdForUpdate(anyLong());
     }
 }

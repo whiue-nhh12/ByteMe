@@ -2,6 +2,7 @@ package org.example.service;
 
 import lombok.RequiredArgsConstructor;
 import org.example.common.BusinessException;
+import org.example.common.ConcurrencyControl;
 import org.example.dto.FoodDto;
 import org.example.dto.CreateOrderRequest;
 import org.example.dto.OrderDto;
@@ -32,6 +33,7 @@ public class OrderService {
     private final CartService cartService;
     private final FoodService foodService;
     private final CheckoutIdempotencyService idempotency;
+    private final ConcurrencyControl concurrency;
     private final Clock clock;
 
     // Checkout without Idempotency-Key (phase 1 contract).
@@ -44,7 +46,8 @@ public class OrderService {
     // commit together; a retry with the same key and payload replays the first response instead.
     @Transactional
     public OrderDto create(long customerId, CreateOrderRequest request, String idempotencyKey) {
-        String key = CheckoutIdempotencyService.normalizeKey(idempotencyKey);
+        // Pha 1 (lượt A benchmark) chưa có Idempotency-Key: header bị bỏ qua.
+        String key = concurrency.enabled() ? CheckoutIdempotencyService.normalizeKey(idempotencyKey) : null;
         CreateOrderRequest input = applyOrderTypeRules(request);
         String requestHash = null;
         if (key != null) {
@@ -72,8 +75,11 @@ public class OrderService {
                 .updatedAt(now)
                 .build();
         // Acquire food locks in ID order while preserving the cart order in the response.
+        // Pha 1 (lượt A) trừ kho theo thứ tự dòng giỏ, dễ deadlock khi hai giỏ chứa cùng món theo thứ tự ngược nhau.
         Map<Long, FoodDto> snapshots = new HashMap<>();
-        cart.entrySet().stream().sorted(Map.Entry.comparingByKey()).forEach(item ->
+        var reserveOrder = cart.entrySet().stream();
+        if (concurrency.enabled()) reserveOrder = reserveOrder.sorted(Map.Entry.comparingByKey());
+        reserveOrder.forEachOrdered(item ->
                 snapshots.put(item.getKey(), foodService.reserveStock(item.getKey(), item.getValue())));
         cart.forEach((foodId, quantity) -> {
             FoodDto food = snapshots.get(foodId);
@@ -120,9 +126,9 @@ public class OrderService {
 
     @Transactional
     public OrderDto cancel(long customerId, long orderId) {
-        Order order = orders.findByIdForUpdate(orderId).orElseThrow(OrderService::orderNotFound);
+        Order order = findForTransition(orderId);
         requireOwner(order, customerId);
-        if (order.getStatus() == OrderStatus.CANCELLED) return OrderDto.fromEntity(order);
+        if (concurrency.enabled() && order.getStatus() == OrderStatus.CANCELLED) return OrderDto.fromEntity(order);
         // Customers can cancel pending orders only.
         if (order.getStatus() != OrderStatus.PENDING) throw invalidTransition();
         return OrderDto.fromEntity(moveTo(order, OrderStatus.CANCELLED, customerId));
@@ -137,10 +143,18 @@ public class OrderService {
     public OrderDto updateStatus(long employeeId, long orderId, OrderStatus next) {
         if (next == OrderStatus.PENDING)
             throw BusinessException.invalid("VALIDATION_ERROR", "Không thể chuyển đơn về PENDING.");
-        Order order = orders.findByIdForUpdate(orderId).orElseThrow(OrderService::orderNotFound);
-        if (next == OrderStatus.CANCELLED && order.getStatus() == next) return OrderDto.fromEntity(order);
+        Order order = findForTransition(orderId);
+        if (concurrency.enabled() && next == OrderStatus.CANCELLED && order.getStatus() == next)
+            return OrderDto.fromEntity(order);
         if (!canMove(order, next)) throw invalidTransition();
         return OrderDto.fromEntity(moveTo(order, next, employeeId));
+    }
+
+    // Pha 2 khóa hàng đơn trước khi kiểm tra trạng thái; Pha 1 (lượt A) đọc không khóa nên hủy đồng thời
+    // có thể cùng thấy PENDING và hoàn kho hai lần.
+    private Order findForTransition(long orderId) {
+        var found = concurrency.enabled() ? orders.findByIdForUpdate(orderId) : orders.findById(orderId);
+        return found.orElseThrow(OrderService::orderNotFound);
     }
 
     // Allowed transitions depend on order type.
@@ -160,8 +174,9 @@ public class OrderService {
         Instant now = now();
         if (next == OrderStatus.CANCELLED) {
             // Restore reserved stock.
-            order.getItems().stream().sorted(Comparator.comparing(OrderItem::getFoodId))
-                    .forEach(item -> foodService.releaseStock(item.getFoodId(), item.getQuantity()));
+            var items = order.getItems().stream();
+            if (concurrency.enabled()) items = items.sorted(Comparator.comparing(OrderItem::getFoodId));
+            items.forEachOrdered(item -> foodService.releaseStock(item.getFoodId(), item.getQuantity()));
             order.setCancelledAt(now);
         }
         if (next == OrderStatus.CONFIRMED) {

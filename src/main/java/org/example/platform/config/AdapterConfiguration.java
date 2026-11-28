@@ -18,6 +18,13 @@ import org.example.platform.security.*;
 @Configuration
 public class AdapterConfiguration {
     @Bean Clock clock() { return Clock.systemUTC(); }
+    // Benchmark A/B: false = hành vi Pha 1 (không kiểm soát đồng thời); mặc định true.
+    @Bean org.example.common.ConcurrencyControl concurrencyControl(
+            @Value("${byteme.checkout.concurrency-control:true}") boolean enabled) {
+        if (!enabled) org.slf4j.LoggerFactory.getLogger(AdapterConfiguration.class).warn(
+                "byteme.checkout.concurrency-control=false: checkout/hủy đơn chạy theo hành vi Pha 1, chỉ dùng cho benchmark A/B");
+        return new org.example.common.ConcurrencyControl(enabled);
+    }
     @Bean PasswordHasher passwordHasher() { return new BCryptPasswordHasher(); }
     @Bean RSAKey rsaKey(@Value("${auth.private-key-file}") String privateFile,@Value("${auth.public-key-file}") String publicFile) throws Exception {
         var factory=KeyFactory.getInstance("RSA");

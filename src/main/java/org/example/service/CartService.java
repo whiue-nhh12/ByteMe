@@ -10,6 +10,7 @@ import org.example.entity.CartItem;
 import org.example.repository.CartRepository;
 import org.example.repository.UserRepository;
 import org.example.common.BusinessException;
+import org.example.common.ConcurrencyControl;
 import org.example.dto.FoodDto;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -27,6 +28,7 @@ public class CartService {
     private final CartRepository cartRepository;
     private final FoodService foodService;
     private final UserRepository users;
+    private final ConcurrencyControl concurrency;
 
     @Transactional(readOnly = true)
     public CartDto getCart(long userId) {
@@ -121,6 +123,8 @@ public class CartService {
     }
 
     private void lockCustomer(long userId) {
+        // Pha 1 (lượt A benchmark): không tuần tự hóa giỏ/checkout theo khách.
+        if (!concurrency.enabled()) return;
         // The user row exists even when the customer has no cart yet.
         users.lockById(userId).orElseThrow(() -> BusinessException.forbidden("FORBIDDEN", "Không tìm thấy tài khoản."));
     }
