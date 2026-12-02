@@ -2,6 +2,7 @@ package org.example.service;
 
 import lombok.RequiredArgsConstructor;
 import org.example.common.BusinessException;
+import org.example.common.ConcurrencyControl;
 import org.example.dto.FoodDto;
 import org.example.dto.FoodRequest;
 import org.example.entity.Food;
@@ -24,6 +25,7 @@ public class FoodService {
 
     private final FoodRepository foodRepository;
     private final CategoryRepository categoryRepository;
+    private final ConcurrencyControl concurrency;
 
     @Transactional(readOnly = true)
     public List<FoodDto> getActiveFoods(Long categoryId) {
@@ -74,7 +76,7 @@ public class FoodService {
 
     @Transactional
     public FoodDto updateFood(Long id, FoodRequest request) {
-        Food food = findFood(id);
+        Food food = foodRepository.findByIdForUpdate(id).orElseThrow(FoodService::foodNotFound);
         requireCategory(request.categoryId());
 
         String name = request.name().trim();
@@ -94,7 +96,7 @@ public class FoodService {
 
     @Transactional
     public void deleteFood(Long id) {
-        findFood(id).setStatus("INACTIVE");
+        foodRepository.findByIdForUpdate(id).orElseThrow(FoodService::foodNotFound).setStatus("INACTIVE");
     }
 
 
@@ -115,6 +117,35 @@ public class FoodService {
 
     @Transactional
     public FoodDto reserveStock(long id, int quantity) {
+        requirePositiveQuantity(quantity);
+        if (!concurrency.enabled()) return reserveStockReadThenWrite(id, quantity);
+        int updated = foodRepository.decreaseStock(id, quantity);
+        var food = foodRepository.readForStockUpdate(id).orElseThrow(FoodService::foodNotFound);
+        if (updated == 1) return food.toDto();
+        requireActive(food.getStatus(), food.getName());
+        if (food.getStockQuantity() < quantity) {
+            throw BusinessException.conflict("INSUFFICIENT_STOCK", "Món \"" + food.getName() + "\" không đủ tồn kho.");
+        }
+        throw BusinessException.conflict("CONCURRENT_UPDATE", "Tồn kho vừa được cập nhật, vui lòng thử lại.");
+    }
+
+    @Transactional
+    public void releaseStock(long id, int quantity) {
+        requirePositiveQuantity(quantity);
+        if (!concurrency.enabled()) {
+            // Pha 1 (lượt A): đọc-rồi-ghi qua entity, không khóa.
+            Food food = findFood(id);
+            food.setStockQuantity(food.getStockQuantity() + quantity);
+            return;
+        }
+        if (foodRepository.increaseStock(id, quantity, Integer.MAX_VALUE - quantity) == 1) return;
+        foodRepository.readForStockUpdate(id).orElseThrow(FoodService::foodNotFound);
+        throw BusinessException.conflict("STOCK_RESTORE_CONFLICT", "Không thể hoàn số lượng món vào tồn kho.");
+    }
+
+    // Pha 1 (lượt A benchmark): đọc entity, kiểm tra rồi ghi lại tồn kho khi commit; hai request đồng thời có thể
+    // cùng đọc một giá trị và ghi đè nhau (lost update / bán vượt kho).
+    private FoodDto reserveStockReadThenWrite(long id, int quantity) {
         Food food = findFood(id);
         requireActive(food);
         if (food.getStockQuantity() < quantity) {
@@ -124,10 +155,8 @@ public class FoodService {
         return FoodDto.fromEntity(food);
     }
 
-    @Transactional
-    public void releaseStock(long id, int quantity) {
-        Food food = findFood(id);
-        food.setStockQuantity(food.getStockQuantity() + quantity);
+    private static void requirePositiveQuantity(int quantity) {
+        if (quantity <= 0) throw BusinessException.invalid("VALIDATION_ERROR", "Số lượng phải lớn hơn 0.");
     }
 
     private Food findFood(long id) {
@@ -141,8 +170,12 @@ public class FoodService {
     }
 
     private static void requireActive(Food food) {
-        if (!ACTIVE.equals(food.getStatus())) {
-            throw BusinessException.conflict("FOOD_UNAVAILABLE", "Món \"" + food.getName() + "\" đã ngừng bán.");
+        requireActive(food.getStatus(), food.getName());
+    }
+
+    private static void requireActive(String status, String name) {
+        if (!ACTIVE.equals(status)) {
+            throw BusinessException.conflict("FOOD_UNAVAILABLE", "Món \"" + name + "\" đã ngừng bán.");
         }
     }
 
