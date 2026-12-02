@@ -3,7 +3,8 @@
 // Có thể chạy tay: k6 run -e BASE_URL=... -e HOT_A=<foodId> -e HOT_B=<foodId> checkout_ab_k6.js
 //
 // Mỗi VU là một khách riêng. Mỗi vòng lặp:
-//   1. Dọn giỏ, thêm 2 món "nóng" HOT_A, HOT_B (VU chẵn A→B, VU lẻ B→A để thử deadlock thứ tự khóa).
+//   1. Dọn giỏ, thêm 2 món "nóng" HOT_A, HOT_B (VU chẵn A→B, VU lẻ B→A để thử deadlock thứ tự khóa);
+//      với ITEMS_PER_CART=1 chỉ thêm HOT_A.
 //   2. Gửi đồng thời 3 POST /api/orders cho cùng một giỏ: 2 request cùng Idempotency-Key (mô phỏng retry
 //      sau timeout) + 1 request key khác (mô phỏng bấm đặt hàng 2 lần).
 //      Đúng: tối đa 1 đơn; 2 request cùng key nhận cùng đơn; request còn lại nhận 400 EMPTY_CART.
@@ -22,6 +23,9 @@ const HOT_B = parseInt(__ENV.HOT_B || "0", 10);
 const EMAIL_PREFIX = __ENV.EMAIL_PREFIX || "ab.cust.";
 const PASSWORD = __ENV.PASSWORD || "ByteMeDemo!2026";
 const CANCEL_EVERY = parseInt(__ENV.CANCEL_EVERY || "2", 10);
+// 2 (mặc định): giỏ có 2 món nóng, thứ tự ngược nhau giữa VU chẵn/lẻ -> lộ deadlock thứ tự khóa.
+// 1: mọi giỏ chỉ có HOT_A -> không có deadlock thứ tự, đo riêng oversell/lost update.
+const ITEMS_PER_CART = parseInt(__ENV.ITEMS_PER_CART || "2", 10);
 const RUN_LABEL = __ENV.RUN_LABEL || "run";
 const SUMMARY_FILE = __ENV.SUMMARY_FILE || `checkout-ab-${RUN_LABEL}-k6.json`;
 
@@ -97,7 +101,7 @@ function resetCart(token) {
   }
   const first = __VU % 2 === 0 ? HOT_A : HOT_B;
   const second = first === HOT_A ? HOT_B : HOT_A;
-  for (const foodId of [first, second]) {
+  for (const foodId of ITEMS_PER_CART === 1 ? [HOT_A] : [first, second]) {
     const res = http.post(`${BASE_URL}/api/cart/items`, JSON.stringify({ foodId, quantity: 1 }),
       Object.assign(auth(token), { tags: { name: "cart" } }));
     if (res.status !== 200) return false;
@@ -183,7 +187,7 @@ export function handleSummary(data) {
   }
   const result = {
     run: RUN_LABEL,
-    config: { baseUrl: BASE_URL, customers: CUSTOMERS, vus: VUS, iterations: ITERATIONS, hotA: HOT_A, hotB: HOT_B, cancelEvery: CANCEL_EVERY },
+    config: { baseUrl: BASE_URL, customers: CUSTOMERS, vus: VUS, iterations: ITERATIONS, hotA: HOT_A, hotB: HOT_B, cancelEvery: CANCEL_EVERY, itemsPerCart: ITEMS_PER_CART },
     durationS,
     httpReqs: metric(data, "http_reqs", "count"),
     httpRps: metric(data, "http_reqs", "rate"),

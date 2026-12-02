@@ -59,6 +59,8 @@ def parse_args():
     p.add_argument("--hot-stock", type=int, default=300,
                    help="Tồn kho ban đầu mỗi món nóng; nhỏ hơn số vòng để buộc tranh chấp tới khi hết hàng")
     p.add_argument("--cancel-every", type=int, default=2, help="Cứ N vòng thử hủy đồng thời 1 lần")
+    p.add_argument("--items-per-cart", type=int, choices=(1, 2), default=2,
+                   help="2: giỏ 2 món nóng thứ tự ngược nhau (lộ deadlock); 1: chỉ món A (đo oversell/lost update)")
     p.add_argument("--k6", default="k6")
     p.add_argument("--k6-script", default=str(HERE / "checkout_ab_k6.js"))
     p.add_argument("--migration", default=None,
@@ -186,7 +188,7 @@ def run_k6(args, run, out, hot):
     summary = out / f"k6-{run}.json"
     env = {"BASE_URL": args.base_url, "CUSTOMERS": args.customers, "VUS": args.customers,
            "ITERATIONS": args.iterations, "HOT_A": hot[0], "HOT_B": hot[1], "EMAIL_PREFIX": EMAIL_PREFIX,
-           "CANCEL_EVERY": args.cancel_every, "RUN_LABEL": run, "SUMMARY_FILE": str(summary)}
+           "CANCEL_EVERY": args.cancel_every, "ITEMS_PER_CART": args.items_per_cart, "RUN_LABEL": run, "SUMMARY_FILE": str(summary)}
     cmd = [args.k6, "run", "--quiet", "--no-color"]
     for k, v in env.items():
         cmd += ["-e", f"{k}={v}"]
@@ -255,7 +257,8 @@ def report(results, args, out):
         ("409 CONCURRENT_UPDATE - hủy", lambda r: r["k6"]["counters"].get("cancel_409_concurrent_update", 0)),
         ("5xx - hủy", lambda r: r["k6"]["counters"].get("cancel_5xx", 0)),
     ]
-    for i, _ in enumerate(results[0]["db"]["foods"]):
+    food_count = 1 if args.items_per_cart == 1 else len(results[0]["db"]["foods"])
+    for i in range(food_count):
         label = "A" if i == 0 else "B"
         rows += [
             (f"Món nóng {label}: tồn kho đầu / cuối", lambda r, i=i: f'{r["db"]["foods"][i]["initial_stock"]} / {r["db"]["foods"][i]["final_stock"]}'),
@@ -278,8 +281,9 @@ def report(results, args, out):
         "# Benchmark A/B checkout đồng thời",
         "",
         f"Cấu hình: {args.customers} khách = {args.customers} VU, {args.iterations} vòng, mỗi vòng 3 checkout đồng thời "
-        f"trên cùng giỏ (2 cùng Idempotency-Key + 1 key khác), giỏ gồm 2 món nóng (VU chẵn A→B, VU lẻ B→A), "
-        f"tồn kho đầu mỗi món {args.hot_stock}, cứ {args.cancel_every} vòng hủy đồng thời 1 đơn (2 DELETE). "
+        f"trên cùng giỏ (2 cùng Idempotency-Key + 1 key khác), "
+        + ("giỏ gồm 2 món nóng (VU chẵn A→B, VU lẻ B→A), " if args.items_per_cart == 2 else "giỏ chỉ có món nóng A, ")
+        + f"tồn kho đầu mỗi món {args.hot_stock}, cứ {args.cancel_every} vòng hủy đồng thời 1 đơn (2 DELETE). "
         f"Cùng application.jar, cùng dữ liệu; chỉ khác BYTEME_CHECKOUT_CONCURRENCY_CONTROL.",
         "",
         header, sep,
@@ -294,7 +298,8 @@ def report(results, args, out):
     verdicts = []
     for r in results:
         foods = r["db"]["foods"]
-        ok = (all(f["oversell_units"] == 0 and not f["negative_stock"] and f["stock_drift"] == 0 for f in foods)
+        ok = (all(f["oversell_units"] == 0 and not f["negative_stock"] and f["stock_drift"] == 0
+                  for f in foods[:1 if args.items_per_cart == 1 else None])
               and r["db"]["duplicate_orders"] == 0
               and r["k6"]["counters"].get("cancel_double_transition", 0) == 0
               and r["k6"]["counters"].get("checkout_5xx", 0) == 0 and r["k6"]["counters"].get("cancel_5xx", 0) == 0)
