@@ -16,10 +16,14 @@ hiện tại, vì cache không được chia sẻ giữa các backend instance.
 
 ## Invalidation và checkout
 
-Các thao tác tạo, sửa, ẩn món, trừ kho và hoàn kho xóa entry của cả hai cache.
-Xóa toàn bộ cache thay vì đoán các category liên quan để xử lý cả trường hợp món
-đổi category. Với cache đang bật, thao tác ghi được áp dụng sau khi transaction
-commit.
+Các thao tác tạo, sửa, ẩn món, trừ kho và hoàn kho xóa toàn bộ cache danh sách,
+vì món có thể đổi category. Sửa, ẩn, trừ kho và hoàn kho chỉ xóa entry detail
+của đúng `foodId`; tạo món không xóa detail cache đang có. Với cache đang bật,
+thao tác ghi được áp dụng sau khi transaction commit.
+
+Cache advisor chạy trước transaction advisor để cache hit không cần mở
+read-only transaction hoặc mượn connection DB. Transaction-aware cache proxy vẫn
+trì hoãn thao tác ghi/xóa tới sau commit.
 
 Checkout gọi `FoodService.reserveStock` và đọc/trừ tồn kho trong transaction DB;
 cache chỉ bị xóa sau thao tác này, không tham gia quyết định giá, trạng thái hay
@@ -29,8 +33,9 @@ hàng.
 
 ## Bằng chứng kiểm thử
 
-- `FoodCacheIntegrationTest`: kiểm tra cache list/detail và invalidation qua
-  Spring cache proxy với repository mock.
+- `FoodCacheIntegrationTest`: kiểm tra list theo category và key `all`,
+  invalidation khi tạo/xóa, detail cache riêng theo món và nhánh stock update
+  Phase 2 qua Spring cache proxy với repository mock.
 - `FoodCacheDisabledTest`: xác nhận `app.cache.enabled=false` gọi repository ở
   mỗi lần đọc, để cờ benchmark thực sự bỏ qua cache.
 
@@ -40,17 +45,31 @@ hàng.
 | 2. Retry cùng key/payload | `sequentialRetryWithSameKeyAndPayloadCreatesOneOrder`, `concurrentRequestsWithSameKeyCreateOneOrderAndAllGetIt` |
 | 3. Cùng key, payload khác | `reusingKeyWithDifferentPayloadIsRejectedAndChangesNothing` |
 | 4. Retry sau khi mất response | `retryAfterLostResponseReturnsCommittedOrderEvenIfCartChanged` |
-| 5. Hủy lặp/đồng thời | `concurrentCustomerAndEmployeeCancellationRestoreStockOnce`, `customerCanOnlyCancelPendingAndStockIsRestoredOnce` trong `OrderServiceTest` |
+| 5. Hủy lặp/đồng thời | `concurrentCustomerAndEmployeeCancellationRestoreStockOnce`, `sequentialRepeatedCancellationRestoresStockOnlyOnce`, `customerCanOnlyCancelPendingAndStockIsRestoredOnce` trong `OrderServiceTest` |
 | 6. Double-checkout/checkout-hủy | `concurrentDoubleCheckoutWithDifferentKeysCreatesOnlyOneOrder`, `checkoutConcurrentWithCancellationKeepsStockConsistent` |
 | 7. Rollback giữa checkout | `cartClearFailureRollsBackHeaderItemsStockAndCart`, `failureAfterStoringKeyRollsBackOrderStockCartAndKey` |
-| 8. Cache invalidation/độc lập tồn kho | `menuCacheInvalidatesAcrossCategoryChangesAndAdminWrites`, `checkoutUsesDatabaseStockEvenWhenMenuCacheContainsOldStock` |
+| 8. Cache invalidation/độc lập giá, trạng thái và tồn kho | `menuCacheInvalidatesAcrossCategoryChangesAndAdminWrites`, `checkoutUsesDatabaseStockEvenWhenMenuCacheContainsOldStock`, `checkoutUsesDatabasePriceAndStatusEvenWhenMenuCacheIsStale` |
 
-Các test trong `OrderIntegrationTest` dùng MySQL/Testcontainers. Chúng đã được
-thêm vào suite nhưng chưa được chạy trong môi trường hiện tại.
+Các test trong `OrderIntegrationTest` dùng MySQL/Testcontainers. Trên Windows,
+Java 21, Docker Desktop 29.8.0 và MySQL 8.4, toàn bộ Maven suite đã chạy đạt:
+**124 test, 0 lỗi, 0 thất bại, 0 bỏ qua** (02/12/2026). Lượt chạy bao gồm
+`FoodCacheDisabledTest`, `FoodCacheIntegrationTest` và `OrderIntegrationTest`.
 
-Chạy `./mvnw test -Dtest=FoodCacheIntegrationTest,FoodCacheDisabledTest,OrderIntegrationTest` trên máy
-có Java 21 và Docker đang chạy. Chưa ghi kết quả PASS cho tới khi lệnh này được
-chạy thành công.
+Trên máy Windows này, cấu hình Testcontainers mặc định trỏ tới named pipe
+`docker_engine`, trong khi Docker Desktop đang dùng `dockerDesktopLinuxEngine`.
+Đặt `DOCKER_HOST` và chỉ định strategy qua JVM property để chạy suite:
+
+```powershell
+$env:DOCKER_HOST = 'npipe:////./pipe/dockerDesktopLinuxEngine'
+.\mvnw.cmd test `
+  "-Dtest=FoodCacheIntegrationTest,FoodCacheDisabledTest,OrderIntegrationTest" `
+  "-Ddocker.client.strategy=org.testcontainers.dockerclient.EnvironmentAndSystemPropertyClientProviderStrategy"
+```
+
+Surefire lưu báo cáo chi tiết tại `target/surefire-reports/`. Sau đó, API
+black-box trên Docker Compose cũng chạy đạt **210/210 kiểm tra**, cleanup fixture
+được xác nhận (`cleanup=True`). Kết quả máy được lưu trong
+`.local/endpoint-test-results.json`.
 
 ## Hiệu năng và giới hạn
 

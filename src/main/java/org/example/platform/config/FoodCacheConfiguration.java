@@ -9,12 +9,14 @@ import org.springframework.cache.support.NoOpCacheManager;
 import org.springframework.cache.transaction.TransactionAwareCacheManagerProxy;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.Ordered;
 
 import java.time.Duration;
 import java.util.List;
 
 @Configuration
-@EnableCaching
+// Check the cache before opening the read-only transaction on cache hits.
+@EnableCaching(order = Ordered.HIGHEST_PRECEDENCE)
 public class FoodCacheConfiguration {
     public static final String FOOD_LIST_CACHE = "active-foods";
     public static final String FOOD_DETAIL_CACHE = "active-food-details";

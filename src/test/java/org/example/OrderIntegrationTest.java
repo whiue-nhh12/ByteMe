@@ -155,19 +155,31 @@ class OrderIntegrationTest {
         assertTrue(foodService.getActiveFoods(1L).stream().anyMatch(food -> food.id() == 1L));
         assertTrue(foodService.getActiveFoods(2L).stream().noneMatch(food -> food.id() == 1L));
         assertEquals("Phở bò tái", foodService.getFoodById(1L).name());
+        var listCache = cacheManager.getCache("active-foods");
+        var detailCache = cacheManager.getCache("active-food-details");
+        assertNotNull(listCache.get(1L), "category list should be populated before admin writes");
+        assertNotNull(listCache.get(2L), "second category list should be populated before admin writes");
+        assertNotNull(detailCache.get(1L), "food detail should be populated before admin writes");
 
         var created = foodService.createFood(new FoodRequest(1L, "Cache invalidation fixture", "created",
                 new BigDecimal("12000.00"), null, 7, "ACTIVE"));
+        assertNull(listCache.get(1L), "create should evict category lists");
+        assertNull(listCache.get(2L), "create should evict every category list");
+        assertNotNull(detailCache.get(1L), "create should keep unrelated detail entries");
         assertTrue(foodService.getActiveFoods(1L).stream().anyMatch(food -> food.id().equals(created.id())));
 
         foodService.updateFood(1L, new FoodRequest(2L, "Moved cache fixture", "updated description",
                 new BigDecimal("72000.00"), null, null, "ACTIVE"));
+        assertNull(listCache.get(1L), "update should evict lists from the old category");
+        assertNull(detailCache.get(1L), "update should evict the changed food detail");
         assertFalse(foodService.getActiveFoods(1L).stream().anyMatch(food -> food.id() == 1L));
         assertTrue(foodService.getActiveFoods(2L).stream().anyMatch(food -> food.id() == 1L
                 && food.price().compareTo(new BigDecimal("72000.00")) == 0));
         assertEquals("updated description", foodService.getFoodById(1L).description());
 
         foodService.deleteFood(1L);
+        assertNull(listCache.get(2L), "delete should evict the updated category list");
+        assertNull(detailCache.get(1L), "delete should evict the changed food detail");
         assertFalse(foodService.getActiveFoods(2L).stream().anyMatch(food -> food.id() == 1L));
         assertCode("FOOD_NOT_FOUND", () -> foodService.getFoodById(1L));
     }
@@ -187,6 +199,47 @@ class OrderIntegrationTest {
         assertEquals(1, stock(1));
         assertEquals(ordersBefore, orderCount());
         assertEquals(2, db.queryForObject("SELECT quantity FROM cart_items WHERE cart_id = 1 AND food_id = 1", Integer.class));
+    }
+
+    @Test void checkoutUsesDatabasePriceAndStatusEvenWhenMenuCacheIsStale() {
+        db.update("DELETE FROM cart_items WHERE cart_id = 1");
+        var cachedPrice = foodService.getFoodById(1L);
+        assertEquals(0, new BigDecimal("65000.00").compareTo(cachedPrice.price()));
+        db.update("INSERT INTO cart_items (cart_id, food_id, quantity) VALUES (1, 1, 2)");
+        db.update("UPDATE foods SET price = 88000.00 WHERE id = 1");
+        assertEquals(0, new BigDecimal("65000.00").compareTo(foodService.getFoodById(1L).price()));
+
+        var order = service.create(CUSTOMER, dineIn(), "stale-price");
+        assertEquals(0, new BigDecimal("88000.00").compareTo(order.items().getFirst().unitPrice()));
+        assertEquals(0, new BigDecimal("176000.00").compareTo(order.totalAmount()));
+
+        assertEquals("ACTIVE", foodService.getFoodById(2L).status());
+        db.update("INSERT INTO cart_items (cart_id, food_id, quantity) VALUES (1, 2, 1)");
+        db.update("UPDATE foods SET status = 'INACTIVE' WHERE id = 2");
+        assertEquals("ACTIVE", foodService.getFoodById(2L).status());
+        int stockBefore = stock(2);
+        int ordersBefore = orderCount();
+
+        assertCode("FOOD_UNAVAILABLE", () -> service.create(CUSTOMER, dineIn(), "stale-status"));
+        assertEquals(stockBefore, stock(2));
+        assertEquals(ordersBefore, orderCount());
+        assertEquals(1, db.queryForObject(
+                "SELECT quantity FROM cart_items WHERE cart_id = 1 AND food_id = 2", Integer.class));
+    }
+
+    @Test void sequentialRepeatedCancellationRestoresStockOnlyOnce() {
+        int beforeFood1 = stock(1);
+        int beforeFood5 = stock(5);
+
+        var first = service.cancel(CUSTOMER, 1001);
+        var second = service.cancel(CUSTOMER, 1001);
+        var thirdByEmployee = service.updateStatus(EMPLOYEE, 1001, OrderStatus.CANCELLED);
+
+        assertEquals(OrderStatus.CANCELLED, first.status());
+        assertEquals(first, second);
+        assertEquals(first, thirdByEmployee);
+        assertEquals(beforeFood1 + 2, stock(1));
+        assertEquals(beforeFood5 + 2, stock(5));
     }
 
     private Object checkoutWithKeyResult(long customerId, String key) {

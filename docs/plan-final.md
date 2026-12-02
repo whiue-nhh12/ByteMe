@@ -74,9 +74,9 @@ Các quyết định sau phải được chốt trong Tuần 1 và cập nhật 
 
 3. Hủy đơn bằng chuyển trạng thái có điều kiện:
 
-◦  Khi khách (DELETE /api/orders/{orderId}) hoặc nhân viên (PUT /api/orders/{orderId}/status sang CANCELLED) hủy đơn: chỉ hoàn kho khi câu lệnh chuyển trạng thái có điều kiện trong DB (WHERE id = :id AND status = ..., đúng quy tắc quyền và loại đơn của UC15/UC17) cập nhật thành công đúng 1 dòng.
+◦  Khi khách (DELETE /api/orders/{orderId}) hoặc nhân viên (PUT /api/orders/{orderId}/status sang CANCELLED) hủy đơn: khóa hàng đơn trong transaction, kiểm tra quyền và trạng thái hợp lệ, rồi cập nhật trạng thái và hoàn kho cùng transaction. Nếu bất kỳ bước nào lỗi, rollback cả hai.
 
-◦  Request hủy lặp hoặc hai request hủy đồng thời: chỉ 1 request chuyển trạng thái thành công và hoàn kho 1 lần; request còn lại bị từ chối với 409 INVALID_ORDER_TRANSITION (hoặc trả kết quả idempotent nếu có quy ước retry riêng — nhóm chốt thống nhất trong Tuần 1 để khớp test).
+◦  Hủy lặp sau khi đơn đã CANCELLED trả 200 cùng dữ liệu đơn đã lưu (sau khi kiểm tra quyền sở hữu); thao tác lặp không hoàn kho thêm lần nào. Request đồng thời được tuần tự hóa bằng khóa đơn và cùng trả kết quả CANCELLED.
 
 2.4. Quy tắc Idempotency-Key cho Checkout (`POST /api/orders`)
 
@@ -216,7 +216,7 @@ Tất cả 8 ca dưới đây phải có bằng chứng kiểm thử tự độn
 
 | 4 | Timeout không rõ kết quả | Mô phỏng server đã commit đơn thành công nhưng client không nhận được response và gửi lại đúng Idempotency-Key + payload cũ. | Không tạo đơn thứ hai; client nhận lại kết quả đơn đã xử lý trước đó. |
 
-| 5 | Hủy đơn lặp lại | Hủy cùng một đơn nhiều lần (tuần tự hoặc đồng thời, hoặc retry sau timeout) qua DELETE /api/orders/{id} hoặc PUT .../status. | Đơn chỉ chuyển sang CANCELLED 1 lần; tồn kho chỉ hoàn đúng 1 lần (hoàn kho trùng = 0); các lần sau nhận 409 INVALID_ORDER_TRANSITION. |
+| 5 | Hủy đơn lặp lại | Hủy cùng một đơn nhiều lần (tuần tự hoặc đồng thời, hoặc retry sau timeout) qua DELETE /api/orders/{id} hoặc PUT .../status. | Đơn chỉ chuyển sang CANCELLED 1 lần; tồn kho chỉ hoàn đúng 1 lần (hoàn kho trùng = 0); yêu cầu lặp được quyền nhận 200 cùng dữ liệu CANCELLED đã lưu. |
 
 | 6 | Checkout / Hủy đồng thời & Double-checkout cùng giỏ | (a) Một khách gửi 2 checkout đồng thời trên cùng 1 giỏ với key khác nhau. (b) Luồng checkout và luồng hủy đơn/admin sửa món tranh chấp cùng foodId. | Một giỏ chỉ tạo tối đa 1 đơn (request kia nhận 400 EMPTY_CART); tồn kho cuối khớp đúng tổng số lượng các đơn không hủy; không deadlock treo hay âm kho. |
 
