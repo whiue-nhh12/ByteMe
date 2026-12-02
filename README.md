@@ -143,7 +143,8 @@ bật. Cache có thể tắt khi benchmark bằng `APP_CACHE_ENABLED=false` (m�
 
 Tạo/sửa/ẩn món và các thay đổi tồn kho khi checkout/hủy đơn xóa cache thực đơn;
 checkout vẫn đọc và cập nhật dữ liệu giao dịch trong MySQL, không dùng cache làm
-nguồn quyết định giá, trạng thái hay tồn kho.
+nguồn quyết định giá, trạng thái hay tồn kho. Chi tiết key, invalidation và test
+được ghi tại [docs/phase2/menu-cache.md](docs/phase2/menu-cache.md).
 
 ---
 
