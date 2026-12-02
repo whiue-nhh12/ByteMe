@@ -1,0 +1,269 @@
+| KẾ HOẠCH CÔNG VIỆC PHA 2 — BYTEME Tối ưu hiệu năng đọc thực đơn và đảm bảo tính đúng đắn giao dịch checkout/hủy đơn trên Kaggle CPU Tài liệu thống nhất cho nhóm 3 thành viên — Áp dụng cho hệ thống ByteMe sau Pha 1 |
+
+| --- |
+
+
+
+1. Mục tiêu, Phạm vi và Gắn kết Thuộc tính Chất lượng
+
+Pha 2 cải tiến hệ thống ByteMe (Java 21, Spring Boot, MySQL 8.4, kiến trúc phân tầng kiểm tra bằng ArchUnit) dựa trên hai lỗ hổng đã được ghi nhận ở Pha 1 (docs/architecture-single-restaurant.md, docs/database-design.md, kaggle/results/phase1-baseline/):
+
+| Thuộc tính chất lượng | Vấn đề tồn đọng ở Pha 1 | Cải tiến Pha 2 | Cách chứng minh Trước / Sau trên Kaggle |
+
+| --- | --- | --- | --- |
+
+| Performance & Scalability (Hiệu năng API đọc) | Schema Pha 1 chưa có index tối ưu; mỗi request đọc thực đơn đều truy vấn MySQL. Benchmark Pha 1 gộp POST /api/auth/token (BCrypt) làm bão hòa CPU. | (1) Rà soát EXPLAIN và tối ưu truy vấn/chỉ mục MySQL. (2) Cache in-process Caffeine cho danh sách món (GET /api/foods) và chi tiết món (GET /api/foods/{id}) kèm TTL, giới hạn dung lượng và invalidation. | Tách riêng workload đọc thực đơn; đo tuần tự Base → DB → DB + Cache → DB + Cache + Concurrency trên cùng Kaggle CPU (tách cache lạnh/ấm): P50, P95, P99, Throughput (RPS), tỷ lệ lỗi, CPU/RAM. |
+
+| Reliability & Data Consistency (Tính đúng đắn giao dịch) | Checkout đọc-rồi-ghi không khóa gây lost update (oversell); INSERT order_items lấy S-lock trước UPDATE foods (X-lock) dễ deadlock; double-checkout trên cùng giỏ; retry sau timeout tạo EMPTY_CART/đơn trùng; hủy đồng thời hoàn kho nhiều lần. | (3) Concurrency Control: cập nhật tồn kho nguyên tử có điều kiện + khóa giỏ hàng + chuyển trạng thái hủy đơn có điều kiện. (4) Idempotency-Key cho checkout (POST /api/orders) và quy tắc xử lý retry hủy đơn nhất quán. | Chạy A/B Checkout đồng thời trên cùng cấu hình DB + Cache (tắt vs bật kiểm soát đồng thời): số request thành công/lỗi, tổng đơn tạo ra, tồn kho đầu/cuối, oversell = 0, đơn trùng = 0, hoàn kho trùng = 0, tỷ lệ 409/deadlock, P95, RPS. |
+
+
+
+Giới hạn phạm vi (Scope Guard)
+
+•  Vận hành trên 1 backend instance + 1 MySQL 8.4 trên cấu hình Kaggle CPU (4 vCPU, 30 GB RAM).
+
+•  Không thêm Redis, Kafka/Message Queue, hay hệ thống giữ chỗ có thời hạn (reservation TTL) khi chưa có thống nhất của cả nhóm.
+
+•  Không phá vỡ kiến trúc phân tầng Pha 1 (`ArchitectureTest.java`):
+
+◦  Tầng service không được import org.springframework.web.., org.springframework.http.., jakarta.servlet.., org.springframework.data.., org.springframework.jdbc.., org.springframework.orm.., jakarta.persistence.., org.hibernate.., java.sql.. và không gọi thẳng các phương thức của JpaRepository (flush, saveAndFlush, ...).
+
+◦  Mọi annotation HTTP (@RequestHeader) đặt ở controller; mọi truy vấn @Modifying / @Lock / xử lý persistence context đặt ở repository; cấu hình Caffeine cache đặt ở config/platform.
+
+•  Cache chỉ phục vụ API đọc thực đơn. Luồng checkout luôn đọc giá/trạng thái/tồn kho và trừ kho trực tiếp trong transaction MySQL, tuyệt đối không lấy tồn kho từ cache.
+
+2. Quy ước Kỹ thuật & Nghiệp vụ Thống nhất Trước khi Code
+
+Các quyết định sau phải được chốt trong Tuần 1 và cập nhật vào README.md + openapi.yaml trước khi triển khai song song:
+
+2.1. Quy tắc Tối ưu DB & Dữ liệu Benchmark
+
+•  Chứng minh bằng `EXPLAIN`: Chỉ thêm chỉ mục hoặc sửa JPQL/SQL khi có đầu ra EXPLAIN (số dòng ước tính rows, kiểu truy cập type, Extra như Using filesort/Using temporary) và số đo xác nhận.
+
+•  Bộ dữ liệu benchmark trên Kaggle: src/main/resources/db/seed.sql hiện chỉ có 18 món ăn và 8 đơn hàng — quá nhỏ để EXPLAIN và Index tạo khác biệt thực tế (MySQL sẽ ưu tiên Full Table Scan trên 1 trang dữ liệu). Nhóm thống nhất tạo bộ dữ liệu benchmark tái lập riêng cho Kaggle (ví dụ: ~5.000–10.000 foods phân bố qua nhiều category_id và ~20.000–50.000 orders), tách biệt với seed.sql dùng cho unit/integration test.
+
+•  Lưu ý truy vấn tìm kiếm (`UC05`): FoodRepository.searchActive dùng LIKE '%keyword%' có escape !, %, _. B-tree index thông thường không tăng tốc wildcard đầu %; không thêm chỉ mục vô ích và giải thích rõ giới hạn này trong báo cáo. Tập trung workload đọc chính vào GET /api/foods?categoryId=... và GET /api/foods/{id}.
+
+2.2. Quy tắc Cache Caffeine
+
+•  Phạm vi cache:
+
+◦  Danh sách món đang bán theo categoryId (bao gồm trường hợp categoryId = null / tất cả món nếu sử dụng, lưu ý giữ kích thước hợp lý khi test theo category).
+
+◦  Chi tiết món đang bán theo foodId (GET /api/foods/{id}).
+
+•  Cấu hình bắt buộc: Có TTL (ví dụ expireAfterWrite), giới hạn dung lượng (maximumSize), recordStats() để ghi nhận cache hit/miss, và cờ cấu hình bật/tắt (ví dụ thuộc tính cấu hình trong application.yml / biến môi trường) để chạy benchmark đối chiếu trên cùng một bản build JAR.
+
+•  Invalidation bắt buộc (không ỷ lại TTL): Khi Admin thực hiện POST /api/foods, PUT /api/foods/{id}, hoặc DELETE /api/foods/{id} (kể cả ẩn món từ ACTIVE → INACTIVE hay mở bán lại), phải xóa/làm mới ngay toàn bộ cache danh sách món và cache chi tiết của foodId tương ứng. Thực hiện invalidation sau khi transaction DB cập nhật thành công (tránh ghi dữ liệu cũ ngược vào cache nếu transaction rollback).
+
+2.3. Quy tắc Concurrency Control cho Checkout & Hủy đơn
+
+1. Trừ kho nguyên tử có điều kiện (`FoodRepository` / `FoodService`):
+
+◦  Thay cơ chế đọc-rồi-ghi bằng câu lệnh cập nhật nguyên tử có điều kiện ngay trong transaction: chỉ giảm stock_quantity = stock_quantity - :qty khi món tồn tại, status = 'ACTIVE' và stock_quantity >= :qty.
+
+◦  Kiểm tra số dòng cập nhật (updatedRows == 1). Nếu updatedRows == 0, kiểm tra nguyên nhân để ném đúng mã lỗi nghiệp vụ theo spec (404 FOOD_NOT_FOUND, 409 FOOD_UNAVAILABLE, hoặc 409 INSUFFICIENT_STOCK) và rollback toàn bộ transaction.
+
+◦  Thứ tự khóa chống deadlock: Trước khi gọi reserveStock, sắp xếp danh sách món trong giỏ theo `foodId` tăng dần. Việc chạy UPDATE foods theo thứ tự foodId trước khi INSERT order_items đảm bảo InnoDB lấy X-lock trực tiếp theo thứ tự cố định, triệt tiêu deadlock nâng cấp S-lock (FK) → X-lock của Pha 1.
+
+◦  An toàn Persistence Context: Nếu cùng transaction có đọc lại entity sau @Modifying query, đảm bảo repository xử lý đồng bộ persistence context (flushAutomatically = true, clearAutomatically = true ở nơi phù hợp) để không làm đè giá trị cũ từ L1 cache.
+
+2. Chống Double-Checkout trên cùng giỏ hàng:
+
+◦  Hai request checkout khác Idempotency-Key (hoặc không có key) trên cùng một userId phải được tuần tự hóa ở mức hàng giỏ hàng (carts lock hoặc xóa có điều kiện cart_items trong transaction) để một giỏ chỉ tạo tối đa 1 đơn hàng, request đến sau nhận 400 EMPTY_CART.
+
+3. Hủy đơn bằng chuyển trạng thái có điều kiện:
+
+◦  Khi khách (DELETE /api/orders/{orderId}) hoặc nhân viên (PUT /api/orders/{orderId}/status sang CANCELLED) hủy đơn: chỉ hoàn kho khi câu lệnh chuyển trạng thái có điều kiện trong DB (WHERE id = :id AND status = ..., đúng quy tắc quyền và loại đơn của UC15/UC17) cập nhật thành công đúng 1 dòng.
+
+◦  Request hủy lặp hoặc hai request hủy đồng thời: chỉ 1 request chuyển trạng thái thành công và hoàn kho 1 lần; request còn lại bị từ chối với 409 INVALID_ORDER_TRANSITION (hoặc trả kết quả idempotent nếu có quy ước retry riêng — nhóm chốt thống nhất trong Tuần 1 để khớp test).
+
+2.4. Quy tắc Idempotency-Key cho Checkout (`POST /api/orders`)
+
+•  Header: Idempotency-Key (chuẩn hóa độ dài/ký tự hợp lệ; quy ước rõ trong openapi.yaml là optional để giữ tương thích toàn bộ test Pha 1, hoặc cập nhật đồng bộ bộ test nếu bắt buộc).
+
+•  Lưu trữ & Ràng buộc duy nhất: Tạo bảng lưu trữ khóa (ví dụ checkout_idempotency hoặc idempotency_records) với ràng buộc `UNIQUE (user_id, idempotency_key)`, lưu: request_hash (hash chuẩn hóa các trường tạo đơn trong CreateOrderRequest), trạng thái xử lý (IN_PROGRESS / COMPLETED hoặc lưu trực tiếp trong transaction tạo đơn), order_id / snapshot response_body (hoặc tái tạo OrderDto từ order_id đã lưu trong cùng transaction).
+
+•  Quy tắc xử lý 4 tình huống:
+
+1. Key mới: Khóa/chèn bản ghi key + thực hiện checkout (khóa giỏ, trừ kho, tạo Order/OrderItem, dọn giỏ, lưu order_id vào bản ghi idempotency) trong cùng 1 database transaction. Nếu checkout thất bại do lỗi nghiệp vụ (EMPTY_CART, INSUFFICIENT_STOCK, ...) hoặc lỗi hệ thống, transaction rollback toàn bộ (không để lại key treo hay đơn dở dang).
+
+2. Retry cùng `user_id` + cùng `Idempotency-Key` + cùng `request_hash` (đã xong): Không tạo đơn mới, không trừ kho lại; trả về đúng kết quả OrderDto của đơn đã tạo (HTTP 201 hoặc 200 nhất quán theo đặc tả đã chốt).
+
+3. Cùng `user_id` + cùng `Idempotency-Key` + khác `request_hash`: Từ chối rõ ràng bằng lỗi nghiệp vụ (ví dụ 409 IDEMPOTENCY_KEY_CONFLICT hoặc 422), tuyệt đối không tạo đơn và không thay đổi tồn kho.
+
+4. Hai request cùng `user_id` + cùng `Idempotency-Key` đến đồng thời: Nhờ ràng buộc UNIQUE(user_id, idempotency_key), chỉ 1 request thắng quyền xử lý; request còn lại bắt DataIntegrityViolationException / xung đột khóa để trả 409 CONCURRENT_UPDATE (yêu cầu retry) hoặc đọc lại kết quả đã commit một cách an toàn — không được trả 500 INTERNAL_ERROR.
+
+3. Phân công Nhiệm vụ & Đầu ra Theo Thành viên
+
+Thành viên 1 — Baseline, Tối ưu DB (`EXPLAIN`) & Điều phối Benchmark Kaggle
+
+•  Nhiệm vụ:
+
+1. Cố định commit Base (Pha 1), phiên bản Java 21 / MySQL 8.4, cấu hình Kaggle CPU (4 vCPU, 30 GB RAM, JVM -Xms2g -Xmx6g, Hikari 50, Tomcat 200), và kịch bản tạo dữ liệu benchmark tái lập.
+
+2. Tách workload k6 mới (loại bỏ POST /api/auth/token BCrypt khỏi vòng lặp đọc), chạy tối thiểu 3 lượt `Base` cho GET /api/foods?categoryId=... và GET /api/foods/{id}; thu thập dữ liệu thô, P50/P95/P99, RPS, tỷ lệ lỗi, CPU/RAM.
+
+3. Dùng EXPLAIN rà soát các truy vấn thực đơn (FoodRepository) và danh sách đơn (OrderRepository). Ghi rõ SQL/JPQL, type, rows, key, Extra. Chỉ đề xuất thêm index/sửa truy vấn khi có bằng chứng từ EXPLAIN và đo lại thấy cải thiện.
+
+4. Đo riêng mốc `DB` sau khi merge (trước khi bật Cache), kiểm tra API trả đúng thứ tự và lọc trạng thái ACTIVE.
+
+5. Điều phối chạy tuần tự tất cả các mốc trên cùng máy Kaggle CPU: Base → DB → DB + Cache → DB + Cache + Concurrency (tách riêng cache lạnh/ấm và không chạy đồng thời benchmark đọc với benchmark checkout).
+
+•  Đầu ra bàn giao: Script sinh dữ liệu benchmark; cấu hình & lệnh chạy k6 tái lập được; bằng chứng EXPLAIN trước/sau; file thay đổi schema/query; log thô, biểu đồ và bảng tổng hợp số liệu từng lượt.
+
+•  Tiêu chí hoàn thành: Thành viên khác chạy lại đúng hướng dẫn ra kết quả tương đương; các mốc so sánh công bằng trên cùng workload/máy/dữ liệu; không giấu lượt lỗi.
+
+Thành viên 2 — Concurrency Control Checkout, Idempotency-Key & Hủy đơn Có điều kiện
+
+•  Nhiệm vụ:
+
+1. Vẽ/rà soát luồng hiện tại (OrderService, FoodService, CartService, FoodRepository, CartRepository, OrderRepository); chỉ rõ các điểm race condition và nguyên nhân deadlock S→X của Pha 1.
+
+2. Triển khai cập nhật tồn kho nguyên tử có điều kiện theo thứ tự foodId tăng dần, kết hợp khóa chống double-checkout cùng giỏ hàng; đảm bảo thiếu hàng hoặc lỗi lưu đơn rollback toàn bộ transaction.
+
+3. Triển khai bảng + cơ chế Idempotency-Key cho POST /api/orders (ràng buộc UNIQUE, hash payload, xử lý retry & trùng request đồng thời) và đặt @RequestHeader tại OrderController đúng luật ArchUnit.
+
+4. Triển khai hủy đơn bằng chuyển trạng thái có điều kiện (DELETE /api/orders/{orderId} và PUT /api/orders/{orderId}/status); chỉ hoàn kho khi chuyển trạng thái thành công.
+
+5. Kiểm tra tác động của update trực tiếp lên JPA persistence context; phối hợp Thành viên 3 chạy kịch bản tranh chấp món cuối, retry, timeout, hủy lặp và benchmark A/B checkout đồng thời trên cùng nền DB + Cache.
+
+•  Đầu ra bàn giao: Tài liệu thiết kế luồng khóa/idempotency/trạng thái; migration SQL (schema.sql) và mã nguồn đã pass ArchitectureTest; báo cáo kết quả A/B checkout trước/sau (số request, số đơn, tồn kho đầu/cuối, oversell, đơn trùng, hoàn kho trùng, 409/deadlock, P95, RPS).
+
+•  Tiêu chí hoàn thành: oversell = 0, tồn kho không âm, đơn trùng = 0, hoàn kho trùng = 0, khác payload dùng lại key bị từ chối rõ ràng, lỗi giữa chừng rollback toàn bộ.
+
+Thành viên 3 — Caffeine Cache, Bộ kiểm thử Tích hợp/Tranh chấp & Tổng hợp Báo cáo
+
+•  Nhiệm vụ:
+
+1. Thiết kế và triển khai Caffeine Cache cho GET /api/foods (theo categoryId) và GET /api/foods/{id} trong config/platform (TTL, maximumSize, recordStats(), cờ bật/tắt để benchmark), giữ phạm vi 1 backend instance.
+
+2. Triển khai invalidation chính xác khi Admin tạo (POST), sửa (PUT) hoặc ẩn (DELETE) món ăn; kiểm tra phản hồi API ngay sau thao tác Admin với mọi tổ hợp categoryId/foodId.
+
+3. Xác nhận tuyệt đối checkout không đọc tồn kho từ cache (thử tình huống cache đang giữ giá/tồn kho cũ hoặc vừa cập nhật, checkout vẫn đọc/trừ đúng dữ liệu DB).
+
+4. Xây dựng bộ Integration Test tự động (Testcontainers MySQL + đa luồng `CountDownLatch`/`ExecutorService`) phủ toàn bộ 8 ca trong Ma trận kiểm thử bắt buộc (Mục 5) và cập nhật tài liệu openapi.yaml / README.md.
+
+5. Phối hợp Thành viên 1 & 2 chạy benchmark cache lạnh/ấm, kiểm thử hồi quy (./mvnw test + scripts/test-endpoints.py) và đồng tổng hợp báo cáo Trước/Sau.
+
+•  Đầu ra bàn giao: Cấu hình Caffeine + danh sách cache key/TTL/invalidation + hướng dẫn bật/tắt cache; bộ Integration Test đa luồng cho 8 ca bắt buộc; log kiểm thử và phần phân tích/giới hạn trong báo cáo cuối pha.
+
+•  Tiêu chí hoàn thành: API đọc ở trạng thái cache ấm nhanh hơn rõ rệt so với không cache; không bao giờ trả dữ liệu cũ sau thao tác Admin; toàn bộ 8 ca trong ma trận kiểm thử đều PASS ổn định và tái lập được.
+
+4. Lộ trình Thực hiện & Thứ tự Tích hợp (3 Tuần)
+
+| Quy tắc tránh xung đột file dùng chung: FoodRepository, FoodService, OrderService và schema.sql là các file nhiều người chạm tới. Nhóm bắt buộc tuân thủ thứ tự merge ở Tuần 2 và thông báo trước khi sửa file dùng chung; người tiếp theo phải rebase sau khi nhánh trước đã merge. |
+
+| --- |
+
+
+
+Tuần 1 — Khảo sát, Chốt Thiết kế & Đo Baseline Đọc
+
+•  Thành viên 1: Khóa commit base, cấu hình Kaggle, tạo script dữ liệu benchmark lớn; chạy tối thiểu 3 lượt baseline đọc trên workload mới; xuất EXPLAIN các truy vấn thực đơn/đơn hàng.
+
+•  Thành viên 2: Lần theo luồng checkout/hủy đơn hiện tại; thiết kế chi tiết SQL atomic update, khóa giỏ, bảng idempotency, mã lỗi HTTP và quy tắc chuyển trạng thái.
+
+•  Thành viên 3: Chốt danh sách cache key, TTL, maximumSize, điểm gọi invalidation, cờ bật/tắt cache và chuẩn bị kịch bản test tranh chấp/retry.
+
+•  Mốc chốt cuối Tuần 1: Cả nhóm duyệt bản thiết kế DB/API/Cache, hợp đồng Idempotency-Key, danh sách file sẽ sửa, cách khôi phục DB giữa các lượt benchmark và tiêu chí nghiệm thu. Không code/merge giải pháp chưa thống nhất.
+
+Tuần 2 — Triển khai & Merge Tuần tự
+
+1. Nhánh 1 (Thành viên 1 — DB & `EXPLAIN`): Merge trước thay đổi index/query tối ưu (schema.sql, FoodRepository, OrderRepository) → chạy test + benchmark mốc `DB` riêng lẻ.
+
+2. Nhánh 2 (Thành viên 2 — Concurrency, Idempotency & Hủy đơn): Rebase lên Nhánh 1, triển khai atomic stock update, khóa giỏ, Idempotency-Key, conditional cancel (schema.sql, FoodRepository, FoodService, CartRepository, CartService, OrderRepository, OrderService, OrderController, GlobalErrors) → chạy Unit/Integration Test + ArchitectureTest → merge.
+
+3. Nhánh 3 (Thành viên 3 — Caffeine Cache & Bộ Test Tích hợp): Rebase lên Nhánh 2, thêm dependency Caffeine (pom.xml), cấu hình cache + invalidation (FoodService / config) và bộ Integration Test 8 ca bắt buộc → kiểm tra toàn bộ regression test → merge.
+
+Nguyên tắc ưu tiên cuối Tuần 2: Nếu các ca giao dịch tranh chấp chưa ổn định, ưu tiên sửa correctness giao dịch trước mọi tối ưu phụ.
+
+Tuần 3 — Benchmark Tổng thể trên Kaggle, Kiểm chứng & Báo cáo
+
+1. Khôi phục DB về đúng trạng thái benchmark chuẩn trước mỗi lượt chạy.
+
+2. Chạy tuần tự benchmark đọc trên cùng máy Kaggle CPU cho 4 mốc:
+
+◦  Mốc 1: Base (commit Pha 1)
+
+◦  Mốc 2: DB (chỉ tối ưu truy vấn/index)
+
+◦  Mốc 3: DB + Cache (ghi riêng cache lạnh và cache ấm)
+
+◦  Mốc 4: DB + Cache + Concurrency Control (kiểm chứng không làm suy giảm hiệu năng đọc)
+
+3. Chạy benchmark A/B Checkout đồng thời trên cùng bản `DB + Cache`:
+
+◦  Lượt A: tắt cơ chế concurrency control / idempotency (theo hành vi Pha 1)
+
+◦  Lượt B: bật đầy đủ concurrency control + idempotency + conditional cancel
+
+4. Tổng hợp báo cáo cuối pha: Thành viên 1 tổng hợp hiệu năng đọc & tài nguyên; Thành viên 2 tổng hợp kết quả tranh chấp/rollback; Thành viên 3 xác nhận cache hit, invalidation và ma trận test; cả nhóm rà soát tính tái lập và viết phần đánh đổi/giới hạn.
+
+5. Ma trận Ca Kiểm thử Bắt buộc
+
+Tất cả 8 ca dưới đây phải có bằng chứng kiểm thử tự động (Integration Test / script kiểm thử kèm khôi phục dữ liệu) và kết quả rõ ràng:
+
+| # | Tên ca kiểm thử | Kịch bản thực hiện | Kết quả bắt buộc (Acceptance) |
+
+| --- | --- | --- | --- |
+
+| 1 | Cạnh tranh tồn kho món cuối | Tồn kho ban đầu = 1. Nhiều request (nhiều khách khác nhau) cùng gọi POST /api/orders đặt món đó đồng thời. | Tối đa 1 đơn thành công (201); tồn kho cuối = `0` (không âm); oversell = 0; các request thua nhận 409 INSUFFICIENT_STOCK. |
+
+| 2 | Checkout retry cùng key & cùng payload | Gửi lặp nhiều lần (tuần tự và đồng thời) cùng Idempotency-Key và cùng payload từ 1 khách hàng. | Tạo tối đa 1 đơn hàng; tồn kho chỉ trừ 1 lần; các lần retry trả về cùng OrderDto của đơn đã lưu (không EMPTY_CART, không 500). |
+
+| 3 | Key bị dùng lại sai payload | Gửi request với Idempotency-Key đã tồn tại nhưng đổi orderType, paymentMethod, tableNumber, shippingAddress hoặc note. | Request sau bị từ chối rõ ràng (409 / mã lỗi idempotency); đơn cũ và tồn kho không bị thay đổi. |
+
+| 4 | Timeout không rõ kết quả | Mô phỏng server đã commit đơn thành công nhưng client không nhận được response và gửi lại đúng Idempotency-Key + payload cũ. | Không tạo đơn thứ hai; client nhận lại kết quả đơn đã xử lý trước đó. |
+
+| 5 | Hủy đơn lặp lại | Hủy cùng một đơn nhiều lần (tuần tự hoặc đồng thời, hoặc retry sau timeout) qua DELETE /api/orders/{id} hoặc PUT .../status. | Đơn chỉ chuyển sang CANCELLED 1 lần; tồn kho chỉ hoàn đúng 1 lần (hoàn kho trùng = 0); các lần sau nhận 409 INVALID_ORDER_TRANSITION. |
+
+| 6 | Checkout / Hủy đồng thời & Double-checkout cùng giỏ | (a) Một khách gửi 2 checkout đồng thời trên cùng 1 giỏ với key khác nhau. (b) Luồng checkout và luồng hủy đơn/admin sửa món tranh chấp cùng foodId. | Một giỏ chỉ tạo tối đa 1 đơn (request kia nhận 400 EMPTY_CART); tồn kho cuối khớp đúng tổng số lượng các đơn không hủy; không deadlock treo hay âm kho. |
+
+| 7 | Rollback khi lỗi giữa chừng | Giả lập lỗi ở bước lưu đơn hoặc dọn giỏ (clearCart) sau khi đã trừ tồn kho của một hoặc nhiều món. | Transaction rollback đầy đủ; không tồn tại đơn/chi tiết đơn mồ côi; tồn kho và giỏ hàng trở về đúng trạng thái trước checkout. |
+
+| 8 | Cache Invalidation & Độc lập tồn kho | Admin tạo/sửa giá/sửa mô tả/ẩn món (DELETE /api/foods/{id}) rồi gọi ngay GET /api/foods, GET /api/foods/{id} và thực hiện checkout. | API đọc trả dữ liệu mới ngay lập tức (không trả dữ liệu cũ); checkout đọc trạng thái/giá/tồn kho từ DB chứ không bị cache đánh lừa. |
+
+
+
+6. Tiêu chí Nghiệm thu & Quy chuẩn Báo cáo
+
+1. Hiệu năng đọc (`GET /api/foods`, `GET /api/foods/{id}`):
+
+◦  Báo cáo từng lượt (tối thiểu 3 lượt/mốc) và giá trị tổng hợp: P50, P95, P99, Throughput (RPS), tỷ lệ lỗi (%), CPU và RAM.
+
+◦  Ghi rõ cache lạnh vs cache ấm và tỷ lệ cache hit (nếu thu thập từ Actuator/metrics).
+
+◦  Nêu rõ cấu hình phần cứng Kaggle, dữ liệu benchmark, tham số k6 và thời lượng chạy.
+
+2. Checkout đồng thời & Idempotency:
+
+◦  Báo cáo tách riêng khỏi workload đọc: tải đầu vào (VUs/threads), số request thành công/thất bại (phân loại 201, 400, 409), số đơn tạo mới, tồn kho đầu/cuối, oversell, đơn trùng, hoàn kho trùng, số lần deadlock/timeout, P95 và RPS.
+
+◦  Điều kiện bắt buộc để nghiệm thu: oversell = 0, tồn kho cuối >= 0, đơn trùng do cùng key = 0, hoàn kho trùng = 0.
+
+3. Tính tái lập & Trung thực số liệu:
+
+◦  Lưu lại mã commit, file cấu hình môi trường, script SQL tạo dữ liệu, lệnh chạy k6, log server và dữ liệu thô (k6_results.csv / JSON).
+
+◦  Chỉ kết luận cải thiện khi cả số liệu đo được lẫn kiểm tra đúng đắn nghiệp vụ cùng ủng hộ. Nếu có đánh đổi (ví dụ Concurrency Control làm P95 ghi tăng nhẹ để đổi lấy oversell = 0), phải phân tích trung thực thay vì gộp chung kết luận.
+
+7. Quy tắc Phối hợp & Sử dụng AI Có kiểm soát
+
+•  Sở hữu rõ ràng: Mỗi PR/nhánh gắn với 1 người chịu trách nhiệm chính, nêu rõ danh sách file sửa, mục tiêu và bằng chứng test.
+
+•  Sử dụng AI từng bước nhỏ: Giao AI từng thay đổi nhỏ với phạm vi file xác định. Người phụ trách bắt buộc phải đọc toàn bộ `diff`, rà soát đặc biệt: ranh giới @Transactional, rollback, ràng buộc UNIQUE, trạng thái đơn, luật ArchitectureTest và cache invalidation. Tuyệt đối không merge chỉ vì `./mvnw compile` hay build thành công.
+
+•  Phát hiện sai lệch yêu cầu: Nếu phát hiện bất đồng giữa tài liệu Pha 1 (openapi.yaml, Project KTPM.md) và hành vi thực tế, ghi lại và thống nhất cả nhóm trước khi đổi hợp đồng API.
+
+8. Danh mục Gói Bàn giao Cuối Pha 2
+
+1. Mã nguồn & Migration DB đã qua review và vượt qua toàn bộ test suite (./mvnw test, bao gồm ArchitectureTest, OrderIntegrationTest, DatabaseDesignTests, và bộ test tranh chấp/cache Pha 2) + scripts/test-endpoints.py.
+
+2. Tài liệu thiết kế kỹ thuật Pha 2 (cập nhật docs/ và openapi.yaml / README.md): sơ đồ kiến trúc cập nhật, giải thích cơ chế concurrency/idempotency/hủy đơn, cấu hình cache và danh sách chỉ mục mới.
+
+3. Bằng chứng tối ưu DB: Kết quả EXPLAIN trước và sau khi tối ưu kèm lý giải.
+
+4. Kịch bản & Kết quả Benchmark Kaggle: Notebook/script k6 tái lập được, log server, CSV thô, biểu đồ và bảng so sánh Trước/Sau cho cả workload đọc (4 mốc) lẫn checkout đồng thời (A/B).
+
+5. Kết quả Ma trận 8 ca kiểm thử bắt buộc và Danh sách các giới hạn còn lại của hệ thống (ví dụ: giới hạn cache 1 node khi scale ngang, chưa có dọn dẹp TTL cho bảng idempotency dài hạn, v.v.).

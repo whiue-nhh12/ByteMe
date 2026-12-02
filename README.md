@@ -134,6 +134,17 @@ bash scripts/issue-local-tokens.sh
 | **UC17** | PUT | `/api/orders/{orderId}/status` | EMPLOYEE | Cập nhật trạng thái đơn (chế biến, giao hàng, hoàn thành, hủy) |
 | **UC18** | GET | `/api/orders?status=&orderType=&page=&size=` | EMPLOYEE | Tra cứu danh sách đơn hàng cần xử lý có phân trang |
 
+### Cache thực đơn
+
+`GET /api/foods` (mỗi `categoryId`, gồm khóa riêng cho danh sách toàn bộ) và
+`GET /api/foods/{id}` dùng cache Caffeine trong bộ nhớ của từng backend instance.
+Mỗi entry có TTL 5 phút, tối đa 1.000 entry cho mỗi cache; cache statistics được
+bật. Cache có thể tắt khi benchmark bằng `APP_CACHE_ENABLED=false` (mặc định `true`).
+
+Tạo/sửa/ẩn món và các thay đổi tồn kho khi checkout/hủy đơn xóa cache thực đơn;
+checkout vẫn đọc và cập nhật dữ liệu giao dịch trong MySQL, không dùng cache làm
+nguồn quyết định giá, trạng thái hay tồn kho.
+
 ---
 
 ## 5. Quy trình Đặt hàng & Vòng đời đơn

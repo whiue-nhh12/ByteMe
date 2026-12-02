@@ -10,6 +10,8 @@ import org.example.repository.CategoryRepository;
 import org.example.repository.FoodRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 
 import java.util.Collection;
 import java.util.List;
@@ -28,12 +30,14 @@ public class FoodService {
     private final ConcurrencyControl concurrency;
 
     @Transactional(readOnly = true)
+    @Cacheable(cacheNames = "active-foods", key = "#categoryId == null ? 'all' : #categoryId")
     public List<FoodDto> getActiveFoods(Long categoryId) {
         if (categoryId != null) requireCategory(categoryId);
         return foodRepository.findActive(categoryId).stream().map(FoodDto::fromEntity).toList();
     }
 
     @Transactional(readOnly = true)
+    @Cacheable(cacheNames = "active-food-details", key = "#id", unless = "#result == null")
     public FoodDto getFoodById(Long id) {
         Food food = findFood(id);
         if (!ACTIVE.equals(food.getStatus())) {
@@ -54,6 +58,7 @@ public class FoodService {
     }
 
     @Transactional
+    @CacheEvict(cacheNames = {"active-foods", "active-food-details"}, allEntries = true)
     public FoodDto createFood(FoodRequest request) {
         requireCategory(request.categoryId());
 
@@ -75,6 +80,7 @@ public class FoodService {
     }
 
     @Transactional
+    @CacheEvict(cacheNames = {"active-foods", "active-food-details"}, allEntries = true)
     public FoodDto updateFood(Long id, FoodRequest request) {
         Food food = foodRepository.findByIdForUpdate(id).orElseThrow(FoodService::foodNotFound);
         requireCategory(request.categoryId());
@@ -95,6 +101,7 @@ public class FoodService {
     }
 
     @Transactional
+    @CacheEvict(cacheNames = {"active-foods", "active-food-details"}, allEntries = true)
     public void deleteFood(Long id) {
         foodRepository.findByIdForUpdate(id).orElseThrow(FoodService::foodNotFound).setStatus("INACTIVE");
     }
@@ -116,6 +123,7 @@ public class FoodService {
 
 
     @Transactional
+    @CacheEvict(cacheNames = {"active-foods", "active-food-details"}, allEntries = true)
     public FoodDto reserveStock(long id, int quantity) {
         requirePositiveQuantity(quantity);
         if (!concurrency.enabled()) return reserveStockReadThenWrite(id, quantity);
@@ -129,6 +137,7 @@ public class FoodService {
         throw BusinessException.conflict("CONCURRENT_UPDATE", "Tồn kho vừa được cập nhật, vui lòng thử lại.");
     }
 
+    @CacheEvict(cacheNames = {"active-foods", "active-food-details"}, allEntries = true)
     @Transactional
     public void releaseStock(long id, int quantity) {
         requirePositiveQuantity(quantity);
