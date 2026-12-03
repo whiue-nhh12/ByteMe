@@ -1,0 +1,182 @@
+[
+  {
+    "run": "A",
+    "concurrency_control": "false",
+    "hot_foods": [
+      19,
+      20
+    ],
+    "k6": {
+      "run": "A",
+      "config": {
+        "baseUrl": "http://localhost:8090",
+        "customers": 100,
+        "vus": 100,
+        "iterations": 2000,
+        "hotA": 19,
+        "hotB": 20,
+        "cancelEvery": 2,
+        "itemsPerCart": 1
+      },
+      "durationS": 70.033782173,
+      "httpReqs": 12040,
+      "httpRps": 171.9170324152757,
+      "checkoutRps": 85.67293974183175,
+      "checkoutMs": {
+        "max": 5327.87138,
+        "avg": 945.2733543996686,
+        "min": 38.954567,
+        "med": 824.761566,
+        "p(90)": 1630.4149966000007,
+        "p(95)": 2020.1504857500008,
+        "p(99)": 3386.1814425000007
+      },
+      "cancelMs": {
+        "p(95)": 2736.7892797499967,
+        "p(99)": 4279.430854450002,
+        "max": 5022.904102,
+        "avg": 1466.0418558659096,
+        "min": 85.757617,
+        "med": 1375.8257695,
+        "p(90)": 2308.1719214000004
+      },
+      "counters": {
+        "carts_with_order": 424,
+        "cancel_requests": 440,
+        "data_received": 5478675,
+        "checkout_requests": 6000,
+        "iterations": 2000,
+        "http_reqs": 12040,
+        "cancel_409_concurrent_update": 57,
+        "checkout_5xx": 10,
+        "cancel_bursts": 220,
+        "cancel_200": 362,
+        "checkout_409_concurrent_update": 5363,
+        "cancel_409": 21,
+        "cancel_double_transition": 147,
+        "data_sent": 8612698,
+        "checkout_400_empty_cart": 203,
+        "checkout_201": 424
+      }
+    },
+    "db": {
+      "orders_total": 424,
+      "orders_cancelled": 214,
+      "duplicate_orders": 0,
+      "carts_with_duplicates": 0,
+      "foods": [
+        {
+          "food_id": 19,
+          "initial_stock": 300,
+          "final_stock": 231,
+          "units_in_active_orders": 210,
+          "units_in_cancelled_orders": 214,
+          "expected_final_stock": 90,
+          "stock_drift": 141,
+          "oversell_units": 0,
+          "negative_stock": false
+        },
+        {
+          "food_id": 20,
+          "initial_stock": 300,
+          "final_stock": 300,
+          "units_in_active_orders": 0,
+          "units_in_cancelled_orders": 0,
+          "expected_final_stock": 300,
+          "stock_drift": 0,
+          "oversell_units": 0,
+          "negative_stock": false
+        }
+      ],
+      "orders_active": 210
+    }
+  },
+  {
+    "run": "B",
+    "concurrency_control": "true",
+    "hot_foods": [
+      19,
+      20
+    ],
+    "k6": {
+      "run": "B",
+      "config": {
+        "baseUrl": "http://localhost:8090",
+        "customers": 100,
+        "vus": 100,
+        "iterations": 2000,
+        "hotA": 19,
+        "hotB": 20,
+        "cancelEvery": 2,
+        "itemsPerCart": 1
+      },
+      "durationS": 67.82372829100001,
+      "httpReqs": 11999,
+      "httpRps": 176.91448556938488,
+      "checkoutRps": 88.46461483592876,
+      "checkoutMs": {
+        "max": 7231.367603,
+        "avg": 915.6579059008292,
+        "min": 16.505096,
+        "med": 696.068659,
+        "p(90)": 1582.663058000001,
+        "p(95)": 2294.1709578500004,
+        "p(99)": 5293.07350598
+      },
+      "cancelMs": {
+        "max": 4275.709215,
+        "avg": 1609.95148861873,
+        "min": 274.283588,
+        "med": 1564.3380425,
+        "p(90)": 2344.3026753,
+        "p(95)": 2732.955424699999,
+        "p(99)": 3539.3603230199997
+      },
+      "counters": {
+        "cancel_bursts": 299,
+        "iterations": 2000,
+        "checkout_400_empty_cart": 693,
+        "cancel_requests": 598,
+        "cancel_200": 598,
+        "http_reqs": 11999,
+        "data_sent": 8585317,
+        "carts_with_order": 599,
+        "checkout_409_insufficient_stock": 4213,
+        "checkout_201": 1094,
+        "data_received": 5655134,
+        "checkout_requests": 6000
+      }
+    },
+    "db": {
+      "orders_total": 599,
+      "orders_cancelled": 299,
+      "duplicate_orders": 0,
+      "carts_with_duplicates": 0,
+      "foods": [
+        {
+          "food_id": 19,
+          "initial_stock": 300,
+          "final_stock": 0,
+          "units_in_active_orders": 300,
+          "units_in_cancelled_orders": 299,
+          "expected_final_stock": 0,
+          "stock_drift": 0,
+          "oversell_units": 0,
+          "negative_stock": false
+        },
+        {
+          "food_id": 20,
+          "initial_stock": 300,
+          "final_stock": 300,
+          "units_in_active_orders": 0,
+          "units_in_cancelled_orders": 0,
+          "expected_final_stock": 300,
+          "stock_drift": 0,
+          "oversell_units": 0,
+          "negative_stock": false
+        }
+      ],
+      "orders_active": 300
+    }
+  }
+]

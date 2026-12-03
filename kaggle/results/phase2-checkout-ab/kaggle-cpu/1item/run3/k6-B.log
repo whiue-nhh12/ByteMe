@@ -1,0 +1,14 @@
+== Checkout A/B: B ==
+Thời gian: 66.3 s, HTTP: 11993 (181.0 req/s), checkout: 90.5 req/s
+checkout P50/P95/P99: 692.8 / 2085.9 / 4139.5 ms
+  cancel_bursts: 297
+  data_received: 5659690
+  cancel_200: 594
+  iteration_setup_failure: 1
+  cancel_requests: 594
+  checkout_400_empty_cart: 674
+  checkout_409_insufficient_stock: 4221
+  data_sent: 8580998
+  checkout_requests: 5997
+  carts_with_order: 597
+  checkout_201: 1102

@@ -1,0 +1,92 @@
+{
+  "run": "A",
+  "concurrency_control": "false",
+  "hot_foods": [
+    19,
+    20
+  ],
+  "k6": {
+    "run": "A",
+    "config": {
+      "baseUrl": "http://localhost:8090",
+      "customers": 100,
+      "vus": 100,
+      "iterations": 2000,
+      "hotA": 19,
+      "hotB": 20,
+      "cancelEvery": 2,
+      "itemsPerCart": 1
+    },
+    "durationS": 69.574084366,
+    "httpReqs": 12007,
+    "httpRps": 172.5786276515868,
+    "checkoutRps": 86.23900773794627,
+    "checkoutMs": {
+      "max": 5764.443866,
+      "avg": 948.8163740224991,
+      "min": 36.018129,
+      "med": 815.508186,
+      "p(90)": 1571.6506800000013,
+      "p(95)": 2037.5154057500001,
+      "p(99)": 3768.598850440001
+    },
+    "cancelMs": {
+      "p(99)": 3889.9437866499998,
+      "max": 5813.574672,
+      "avg": 1413.817234755156,
+      "min": 288.990571,
+      "med": 1274.5723050000001,
+      "p(90)": 2285.5836206999998,
+      "p(95)": 2587.407388699999
+    },
+    "counters": {
+      "checkout_requests": 6000,
+      "iterations": 2000,
+      "cancel_bursts": 194,
+      "cancel_200": 318,
+      "checkout_409_concurrent_update": 5408,
+      "cancel_409_concurrent_update": 39,
+      "cancel_requests": 388,
+      "cancel_double_transition": 124,
+      "data_received": 5452873,
+      "http_reqs": 12007,
+      "checkout_201": 406,
+      "carts_with_order": 406,
+      "data_sent": 8591382,
+      "checkout_5xx": 15,
+      "checkout_400_empty_cart": 171,
+      "cancel_409": 31
+    }
+  },
+  "db": {
+    "orders_total": 406,
+    "orders_cancelled": 194,
+    "duplicate_orders": 0,
+    "carts_with_duplicates": 0,
+    "foods": [
+      {
+        "food_id": 19,
+        "initial_stock": 300,
+        "final_stock": 260,
+        "units_in_active_orders": 212,
+        "units_in_cancelled_orders": 194,
+        "expected_final_stock": 88,
+        "stock_drift": 172,
+        "oversell_units": 0,
+        "negative_stock": false
+      },
+      {
+        "food_id": 20,
+        "initial_stock": 300,
+        "final_stock": 300,
+        "units_in_active_orders": 0,
+        "units_in_cancelled_orders": 0,
+        "expected_final_stock": 300,
+        "stock_drift": 0,
+        "oversell_units": 0,
+        "negative_stock": false
+      }
+    ],
+    "orders_active": 212
+  }
+}

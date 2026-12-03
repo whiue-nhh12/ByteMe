@@ -1,0 +1,79 @@
+
+===== Lượt A - tắt kiểm soát đồng thời (Pha 1) (BYTEME_CHECKOUT_CONCURRENCY_CONTROL=false) =====
+== Checkout A/B: A ==
+Thời gian: 70.0 s, HTTP: 12040 (171.9 req/s), checkout: 85.7 req/s
+checkout P50/P95/P99: 824.8 / 2020.2 / 3386.2 ms
+  carts_with_order: 424
+  cancel_requests: 440
+  data_received: 5478675
+  checkout_requests: 6000
+  cancel_409_concurrent_update: 57
+  checkout_5xx: 10
+  cancel_bursts: 220
+  cancel_200: 362
+  checkout_409_concurrent_update: 5363
+  cancel_409: 21
+  cancel_double_transition: 147
+  data_sent: 8612698
+  checkout_400_empty_cart: 203
+  checkout_201: 424
+
+
+===== Lượt B - bật kiểm soát đồng thời (Pha 2) (BYTEME_CHECKOUT_CONCURRENCY_CONTROL=true) =====
+== Checkout A/B: B ==
+Thời gian: 67.8 s, HTTP: 11999 (176.9 req/s), checkout: 88.5 req/s
+checkout P50/P95/P99: 696.1 / 2294.2 / 5293.1 ms
+  cancel_bursts: 299
+  checkout_400_empty_cart: 693
+  cancel_requests: 598
+  cancel_200: 598
+  data_sent: 8585317
+  carts_with_order: 599
+  checkout_409_insufficient_stock: 4213
+  checkout_201: 1094
+  data_received: 5655134
+  checkout_requests: 6000
+
+# Benchmark A/B checkout đồng thời
+
+Cấu hình: 100 khách = 100 VU, 2000 vòng, mỗi vòng 3 checkout đồng thời trên cùng giỏ (2 cùng Idempotency-Key + 1 key khác), giỏ chỉ có món nóng A, tồn kho đầu mỗi món 300, cứ 2 vòng hủy đồng thời 1 đơn (2 DELETE). Cùng application.jar, cùng dữ liệu; chỉ khác BYTEME_CHECKOUT_CONCURRENCY_CONTROL.
+
+| Chỉ số | Lượt A - tắt kiểm soát đồng thời (Pha 1) | Lượt B - bật kiểm soát đồng thời (Pha 2) |
+|---|---|---|
+| Số vòng checkout (giỏ) | 2000 | 2000 |
+| Request checkout (3/giỏ) | 6000 | 6000 |
+| 201 Created | 424 | 1094 |
+| 400 EMPTY_CART | 203 | 693 |
+| 409 INSUFFICIENT_STOCK | 0 | 4213 |
+| 409 CONCURRENT_UPDATE (deadlock/lock timeout) - checkout | 5363 | 0 |
+| 5xx - checkout | 10 | 0 |
+| Đơn tạo ra (DB) | 424 | 599 |
+| Đơn trùng: đơn thừa từ cùng một giỏ (DB) | 0 | 0 |
+| Retry cùng key nhận 2 đơn khác nhau (k6) | 0 | 0 |
+| Lượt hủy đồng thời | 220 | 299 |
+| Hoàn kho trùng: 2 lần chuyển CANCELLED (k6) | 147 | 0 |
+| 409 CONCURRENT_UPDATE - hủy | 57 | 0 |
+| 5xx - hủy | 0 | 0 |
+| Món nóng A: tồn kho đầu / cuối | 300 / 231 | 300 / 0 |
+| Món nóng A: số lượng trong đơn còn hiệu lực | 210 | 300 |
+| Món nóng A: oversell (đơn vị) | 0 | 0 |
+| Món nóng A: lệch tồn kho so với sổ sách | 141 | 0 |
+| Món nóng A: tồn kho âm | không | không |
+| Checkout P50 (ms) | 824.8 | 696.1 |
+| Checkout P95 (ms) | 2020.2 | 2294.2 |
+| Checkout P99 (ms) | 3386.2 | 5293.1 |
+| Checkout RPS | 85.7 | 88.5 |
+| Tổng HTTP RPS | 171.9 | 176.9 |
+| Thời gian chạy (s) | 70.0 | 67.8 |
+
+Tiêu chí đạt (lượt B): oversell = 0, tồn kho không âm, đơn trùng = 0, hoàn kho trùng = 0, lệch tồn kho = 0, không có 5xx.
+
+Ghi chú: "lệch tồn kho" = tồn kho cuối − (tồn kho đầu − số lượng trong đơn còn hiệu lực). Giá trị dương nghĩa là tồn kho cao hơn sổ sách (mất lượt trừ kho do lost update hoặc hoàn kho thừa), âm là mất lượt hoàn kho.
+
+## Kết luận
+
+- Lượt A - tắt kiểm soát đồng thời (Pha 1): KHÔNG ĐẠT tiêu chí đúng đắn
+- Lượt B - bật kiểm soát đồng thời (Pha 2): ĐẠT tiêu chí đúng đắn
+
+/kaggle/input/datasets/manhvu1108/byteme-dataset/run_checkout_ab.py:18: SyntaxWarning: invalid escape sequence '\$'
+  --mysql "docker compose exec -T mysql sh -c 'MYSQL_PWD=\"\$MYSQL_PASSWORD\" mysql -u\"\$MYSQL_USER\" \"\$MYSQL_DATABASE\"'"
