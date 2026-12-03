@@ -8,6 +8,7 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 import org.example.common.BusinessException;
+import org.example.dto.FoodDto;
 import org.example.dto.FoodRequest;
 import org.example.entity.Food;
 import org.example.repository.CategoryRepository;
@@ -31,6 +32,10 @@ class FoodServiceTest {
     private static Food food(long id, int stock, String status) {
         return Food.builder().id(id).categoryId(1L).name("Phở").price(new BigDecimal("40000.00"))
                 .stockQuantity(stock).status(status).build();
+    }
+
+    private static FoodDto foodDto(long id, int stock, String status) {
+        return new FoodDto(id, 1L, "Phở", null, new BigDecimal("40000.00"), null, stock, status);
     }
 
     private static void assertError(BusinessException.Type type, String code, org.junit.jupiter.api.function.Executable action) {
@@ -84,33 +89,43 @@ class FoodServiceTest {
         assertError(BusinessException.Type.CONFLICT, "FOOD_NAME_CONFLICT", () -> service.createFood(request("CƠM GÀ")));
     }
 
+    @Test void activeFoodsByCategorySkipsCategoryLookupWhenFoodsExist() {
+        when(foods.findActiveDtosByCategoryId(1L)).thenReturn(List.of(foodDto(1, 10, "ACTIVE")));
+        var result = service.getActiveFoods(1L);
+        assertEquals(1, result.size());
+        verify(categories, never()).existsById(any());
+    }
+
     @Test void missingCategoryOrFoodIsNotFound() {
         assertError(BusinessException.Type.NOT_FOUND, "CATEGORY_NOT_FOUND", () -> service.createFood(request("Phở")));
+        when(foods.findActiveDtosByCategoryId(9L)).thenReturn(List.of());
         assertError(BusinessException.Type.NOT_FOUND, "CATEGORY_NOT_FOUND", () -> service.getActiveFoods(9L));
         assertError(BusinessException.Type.NOT_FOUND, "FOOD_NOT_FOUND", () -> service.getFoodById(9L));
         assertError(BusinessException.Type.NOT_FOUND, "FOOD_NOT_FOUND", () -> service.deleteFood(9L));
-        when(foods.findById(8L)).thenReturn(Optional.of(food(8, 3, "INACTIVE")));
+        when(foods.findActiveDtoById(8L)).thenReturn(Optional.empty());
         assertError(BusinessException.Type.NOT_FOUND, "FOOD_NOT_FOUND", () -> service.getFoodById(8L));
     }
 
     @Test void searchEscapesLikeWildcardsAndRejectsBadKeywords() {
         service.searchFoods(" 50%_off! ", null);
-        verify(foods).searchActive("50!%!_off!!", null);
+        verify(foods).searchAllActiveDtos("50!%!_off!!");
         for (String keyword : new String[]{null, " ", "x".repeat(101)}) {
             assertError(BusinessException.Type.INVALID, "VALIDATION_ERROR", () -> service.searchFoods(keyword, null));
         }
     }
 
     @Test void cartCanOnlyAddExistingActiveFood() {
-        when(foods.findById(1L)).thenReturn(Optional.of(food(1, 0, "ACTIVE")));
-        when(foods.findById(2L)).thenReturn(Optional.of(food(2, 5, "INACTIVE")));
+        when(foods.findDtoById(1L)).thenReturn(Optional.of(foodDto(1, 0, "ACTIVE")));
+        when(foods.findDtoById(2L)).thenReturn(Optional.of(foodDto(2, 5, "INACTIVE")));
         assertEquals(1L, service.getAvailableFood(1).id());
         assertError(BusinessException.Type.CONFLICT, "FOOD_UNAVAILABLE", () -> service.getAvailableFood(2));
         assertError(BusinessException.Type.NOT_FOUND, "FOOD_NOT_FOUND", () -> service.getAvailableFood(3));
     }
 
     @Test void findByIdsReturnsDisplayInfoKeyedById() {
-        when(foods.findAllById(List.of(1L, 2L))).thenReturn(List.of(food(1, 5, "ACTIVE"), food(2, 0, "INACTIVE")));
+        assertTrue(service.findByIds(List.of()).isEmpty());
+        verify(foods, never()).findDtosByIds(any());
+        when(foods.findDtosByIds(List.of(1L, 2L))).thenReturn(List.of(foodDto(1, 5, "ACTIVE"), foodDto(2, 0, "INACTIVE")));
         var result = service.findByIds(List.of(1L, 2L));
         assertEquals(2, result.size());
         assertEquals("INACTIVE", result.get(2L).status());
