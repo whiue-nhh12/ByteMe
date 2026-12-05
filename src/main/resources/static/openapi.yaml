@@ -125,7 +125,9 @@ paths:
       description: >-
         Chỉ trả ACTIVE, kể cả món có tồn kho 0; sắp xếp id tăng dần, không phân
         trang. categoryId không tồn tại trả 404 CATEGORY_NOT_FOUND; danh mục hợp
-        lệ nhưng chưa có món ACTIVE trả 200 với mảng rỗng.
+        lệ nhưng chưa có món ACTIVE trả 200 với mảng rỗng. Cache nội bộ không làm
+        thay đổi response contract; tạo/sửa/ẩn món và cập nhật tồn kho sẽ làm mới
+        dữ liệu cache trước các lần đọc tiếp theo.
       security: []
       parameters:
         - $ref: '#/components/parameters/CategoryIdQuery'
@@ -209,7 +211,10 @@ paths:
       tags: [Food]
       operationId: getActiveFood
       summary: Xem chi tiết món đang bán
-      description: Món không tồn tại hoặc INACTIVE trả 404 FOOD_NOT_FOUND, áp dụng cả với ADMIN.
+      description: >-
+        Món không tồn tại hoặc INACTIVE trả 404 FOOD_NOT_FOUND, áp dụng cả với
+        ADMIN. Cache nội bộ không đổi response contract; thao tác ghi món và tồn
+        kho sẽ làm mới dữ liệu cache trước các lần đọc tiếp theo.
       security: []
       responses:
         '200':
@@ -418,6 +423,8 @@ paths:
         paymentMethod chỉ ghi nhận phương thức, không thực hiện thanh toán.
         Checkout và mọi thao tác ghi giỏ của cùng khách dùng chung khóa hàng.
         Deadlock/hết thời gian chờ khóa trả 409 CONCURRENT_UPDATE;
+        Giá, trạng thái và tồn kho checkout luôn được đọc từ dữ liệu giao dịch MySQL;
+        cache thực đơn chỉ phục vụ API đọc và không quyết định checkout.
         server không tự retry.
 
         Idempotency-Key (tùy chọn, Pha 2): client tạo một key cho mỗi ý định đặt

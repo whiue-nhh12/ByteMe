@@ -359,8 +359,8 @@ def run():
     check("Unavailable error names the food", primary_body["name"] in (error or {}).get("message", ""),
           primary_body["name"], (error or {}).get("message"))
     clear("a")
-    # Concurrency checks (last unit, concurrent adds, double checkout/cancel) move to phase 2:
-    # phase 1 has no row locks or optimistic locking, so those races are the before/after target.
+    # Concurrent checkout/cancel and cache consistency cases run in the MySQL-backed
+    # OrderIntegrationTest suite; this endpoint smoke script stays sequential.
     GROUP = "Auth rate limit"
     for attempt in range(11):
         http("Email login limit attempt " + str(attempt + 1), "POST", "/api/auth/token", 401 if attempt < 10 else 429,

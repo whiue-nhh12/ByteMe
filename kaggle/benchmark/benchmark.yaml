@@ -1,0 +1,116 @@
+benchmark:
+  name: byteme-menu-and-checkout
+  base_commit: 510f6415b6af535ceec77213f0b0c7d5082123f7
+  base_worktree_expected: application_sources_at_base_commit
+  timezone_for_artifact_names: UTC
+
+runtime:
+  platform: Kaggle Notebook
+  accelerator: none
+  internet: on
+  historical_cpu_target: 4
+  historical_ram_gib: 30
+  java_major: 21
+  mysql_major_minor: "8.4"
+  k6_version: capture_at_first_run_and_reuse
+  backend:
+    spring_boot: 3.5.16
+    jvm_xms: 2g
+    jvm_xmx: 6g
+    hikari_maximum_pool_size: 50
+    tomcat_max_threads: 200
+  placement: backend_mysql_and_k6_on_same_kaggle_vm
+
+dataset:
+  schema: src/main/resources/db/schema.sql
+  seed: src/main/resources/db/seed.sql
+  generator: kaggle/benchmark/make-benchmark-foods.py
+  generated_total_foods: 6000
+  generated_inactive_rule: one deterministic inactive row per ten rows in each category
+  foods_total_from_seed: 18
+  foods_active_from_seed: 17
+  food_detail_id: 1
+  food_category_id: 1
+  record_sha256_before_each_milestone: true
+
+read_workload:
+  runner: kaggle/benchmark/run-read.sh
+  virtual_users: 50
+  pacing_seconds: 0.1
+  warmup: 2m
+  measurement: 5m
+  cooldown: 2m
+  repetitions_per_endpoint_per_milestone: 3
+  endpoints:
+    - id: foods
+      path: /api/foods?categoryId=1
+    - id: food_detail
+      path: /api/foods/1
+  run_checkout_concurrently: false
+  metrics:
+    - p50
+    - p95
+    - p99
+    - requests_per_second
+    - http_failure_rate
+    - java_cpu_and_rss
+    - mysql_cpu_and_rss
+    - k6_cpu_and_rss
+    - host_cpu_and_memory
+
+cache:
+  cold_definition: restart_backend_then_idle_2m_without_food_requests
+  warm_definition: restart_backend_then_prime_same_keys_for_2m
+  mysql_buffer_pool: keep_running_for_both_states
+  measured_duration_for_both_states: 5m
+  report_first_60_seconds_and_full_window: true
+
+checkout:
+  run_separately_from_read_workload: true
+  runner: kaggle/benchmark/run-checkout.sh
+  fixture_sql: kaggle/benchmark/checkout-fixture.sql
+  audit_sql: kaggle/benchmark/checkout-audit.sql
+  fixture_login_generator: kaggle/benchmark/make-checkout-users.py
+  script: kaggle/benchmark/checkout.js
+  fixture_file: /kaggle/working/checkout-customers.json
+  fixture_customers: 50
+  items_per_cart: 1
+  shared_food_id: 1
+  starting_stock: 10
+  expected_created: 10
+  expected_insufficient_stock: 40
+  repetitions: 3
+  request_window: 2m
+  restore_snapshot_before_each_run: true
+
+milestones:
+  - base
+  - db
+  - db-cache
+  - db-cache-concurrency
+
+artifacts:
+  raw_directory: kaggle/results/phase2/raw/<milestone>/<run-id>/
+  required_per_read_run:
+    - k6.csv
+    - summary.json
+    - k6.log
+    - server.log
+    - java-pidstat.txt
+    - mysql-pidstat.txt
+    - k6-pidstat.txt
+    - host-mpstat.txt
+    - host-vmstat.txt
+    - environment.txt
+  required_per_checkout_run:
+    - checkout.csv
+    - summary.json
+    - checkout.log
+    - server.log
+    - java-pidstat.txt
+    - mysql-pidstat.txt
+    - k6-pidstat.txt
+    - host-mpstat.txt
+    - host-vmstat.txt
+    - environment.txt
+  explain_directory: kaggle/results/phase2/explain/<milestone>/

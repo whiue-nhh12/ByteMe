@@ -8,6 +8,9 @@ import org.example.dto.FoodRequest;
 import org.example.entity.Food;
 import org.example.repository.CategoryRepository;
 import org.example.repository.FoodRepository;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.cache.annotation.Caching;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -28,18 +31,22 @@ public class FoodService {
     private final ConcurrencyControl concurrency;
 
     @Transactional(readOnly = true)
+    @Cacheable(cacheNames = "active-foods", key = "#categoryId == null ? 'all' : #categoryId")
     public List<FoodDto> getActiveFoods(Long categoryId) {
-        if (categoryId != null) requireCategory(categoryId);
-        return foodRepository.findActive(categoryId).stream().map(FoodDto::fromEntity).toList();
+        if (categoryId == null) {
+            return foodRepository.findAllActiveDtos();
+        }
+        List<FoodDto> foods = foodRepository.findActiveDtosByCategoryId(categoryId);
+        if (foods.isEmpty()) {
+            requireCategory(categoryId);
+        }
+        return foods;
     }
 
     @Transactional(readOnly = true)
+    @Cacheable(cacheNames = "active-food-details", key = "#id", unless = "#result == null")
     public FoodDto getFoodById(Long id) {
-        Food food = findFood(id);
-        if (!ACTIVE.equals(food.getStatus())) {
-            throw foodNotFound();
-        }
-        return FoodDto.fromEntity(food);
+        return foodRepository.findActiveDtoById(id).orElseThrow(FoodService::foodNotFound);
     }
 
     @Transactional(readOnly = true)
@@ -48,12 +55,19 @@ public class FoodService {
             throw BusinessException.invalid("VALIDATION_ERROR", "Từ khóa phải có từ 1 đến 100 ký tự.");
         }
 
-        if (categoryId != null) requireCategory(categoryId);
-        return foodRepository.searchActive(escapeLike(keyword.trim()), categoryId).stream()
-                .map(FoodDto::fromEntity).toList();
+        String escaped = escapeLike(keyword.trim());
+        if (categoryId == null) {
+            return foodRepository.searchAllActiveDtos(escaped);
+        }
+        List<FoodDto> foods = foodRepository.searchActiveDtosByCategoryId(escaped, categoryId);
+        if (foods.isEmpty()) {
+            requireCategory(categoryId);
+        }
+        return foods;
     }
 
     @Transactional
+    @CacheEvict(cacheNames = "active-foods", allEntries = true)
     public FoodDto createFood(FoodRequest request) {
         requireCategory(request.categoryId());
 
@@ -75,6 +89,10 @@ public class FoodService {
     }
 
     @Transactional
+    @Caching(evict = {
+            @CacheEvict(cacheNames = "active-foods", allEntries = true),
+            @CacheEvict(cacheNames = "active-food-details", key = "#id")
+    })
     public FoodDto updateFood(Long id, FoodRequest request) {
         Food food = foodRepository.findByIdForUpdate(id).orElseThrow(FoodService::foodNotFound);
         requireCategory(request.categoryId());
@@ -95,27 +113,35 @@ public class FoodService {
     }
 
     @Transactional
+    @Caching(evict = {
+            @CacheEvict(cacheNames = "active-foods", allEntries = true),
+            @CacheEvict(cacheNames = "active-food-details", key = "#id")
+    })
     public void deleteFood(Long id) {
         foodRepository.findByIdForUpdate(id).orElseThrow(FoodService::foodNotFound).setStatus("INACTIVE");
     }
 
-
     @Transactional(readOnly = true)
     public FoodDto getAvailableFood(long id) {
-        Food food = findFood(id);
+        FoodDto food = foodRepository.findDtoById(id).orElseThrow(FoodService::foodNotFound);
         requireActive(food);
-        return FoodDto.fromEntity(food);
+        return food;
     }
 
     @Transactional(readOnly = true)
     public Map<Long, FoodDto> findByIds(Collection<Long> ids) {
-        return foodRepository.findAllById(ids).stream()
-                .map(FoodDto::fromEntity)
+        if (ids == null || ids.isEmpty()) {
+            return Map.of();
+        }
+        return foodRepository.findDtosByIds(ids).stream()
                 .collect(Collectors.toMap(FoodDto::id, Function.identity()));
     }
 
-
     @Transactional
+    @Caching(evict = {
+            @CacheEvict(cacheNames = "active-foods", allEntries = true),
+            @CacheEvict(cacheNames = "active-food-details", key = "#id")
+    })
     public FoodDto reserveStock(long id, int quantity) {
         requirePositiveQuantity(quantity);
         if (!concurrency.enabled()) return reserveStockReadThenWrite(id, quantity);
@@ -129,6 +155,10 @@ public class FoodService {
         throw BusinessException.conflict("CONCURRENT_UPDATE", "Tồn kho vừa được cập nhật, vui lòng thử lại.");
     }
 
+    @Caching(evict = {
+            @CacheEvict(cacheNames = "active-foods", allEntries = true),
+            @CacheEvict(cacheNames = "active-food-details", key = "#id")
+    })
     @Transactional
     public void releaseStock(long id, int quantity) {
         requirePositiveQuantity(quantity);
@@ -176,6 +206,12 @@ public class FoodService {
     private static void requireActive(String status, String name) {
         if (!ACTIVE.equals(status)) {
             throw BusinessException.conflict("FOOD_UNAVAILABLE", "Món \"" + name + "\" đã ngừng bán.");
+        }
+    }
+
+    private static void requireActive(FoodDto food) {
+        if (!ACTIVE.equals(food.status())) {
+            throw BusinessException.conflict("FOOD_UNAVAILABLE", "Món \"" + food.name() + "\" đã ngừng bán.");
         }
     }
 

@@ -108,18 +108,26 @@ public class OrderService {
         List<OrderStatus> statuses;
         if (status != null) statuses = List.of(status);
         else if (role == Role.EMPLOYEE) statuses = EMPLOYEE_QUEUE;
-        else statuses = List.of(OrderStatus.values());
+        else statuses = null;
         // Customers only see their own orders.
         Long ownerId = role == Role.CUSTOMER ? userId : null;
 
         List<OrderDto> content = orders.findPage(ownerId, statuses, type, page, size).stream()
                 .map(OrderDto::fromEntity).toList();
-        return new OrderPage(content, page, size, orders.countMatching(ownerId, statuses, type));
+        long totalElements;
+        if (page == 0 && content.size() < size) {
+            totalElements = content.size();
+        } else if (!content.isEmpty() && content.size() < size) {
+            totalElements = (long) page * size + content.size();
+        } else {
+            totalElements = orders.countMatching(ownerId, statuses, type);
+        }
+        return new OrderPage(content, page, size, totalElements);
     }
 
     @Transactional(readOnly = true)
     public OrderDto get(long userId, Role role, long orderId) {
-        Order order = orders.findById(orderId).orElseThrow(OrderService::orderNotFound);
+        Order order = orders.findByIdWithItems(orderId).orElseThrow(OrderService::orderNotFound);
         if (role == Role.CUSTOMER) requireOwner(order, userId);
         return OrderDto.fromEntity(order);
     }
@@ -153,7 +161,7 @@ public class OrderService {
     // Pha 2 khóa hàng đơn trước khi kiểm tra trạng thái; Pha 1 (lượt A) đọc không khóa nên hủy đồng thời
     // có thể cùng thấy PENDING và hoàn kho hai lần.
     private Order findForTransition(long orderId) {
-        var found = concurrency.enabled() ? orders.findByIdForUpdate(orderId) : orders.findById(orderId);
+        var found = concurrency.enabled() ? orders.findByIdForUpdate(orderId) : orders.findByIdWithItems(orderId);
         return found.orElseThrow(OrderService::orderNotFound);
     }
 

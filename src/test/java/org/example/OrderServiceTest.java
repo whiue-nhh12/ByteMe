@@ -164,12 +164,21 @@ class OrderServiceTest {
     @Test void customerListIsAlwaysScopedAndEmployeeDefaultsToActiveOrders() {
         when(orders.findPage(any(), any(), any(), anyInt(), anyInt())).thenReturn(List.of(order(OrderType.DINE_IN, OrderStatus.PENDING)));
         when(orders.countMatching(any(), any(), any())).thenReturn(7L);
-        var page = service.list(CUSTOMER, Role.CUSTOMER, null, null, 0, 20);
-        assertEquals(7L, page.totalElements());
-        assertEquals(1, page.content().size());
-        assertEquals(new BigDecimal("130000.00"), page.content().getFirst().totalAmount());
-        verify(orders).findPage(4L, List.of(OrderStatus.values()), null, 0, 20);
-        verify(orders).countMatching(4L, List.of(OrderStatus.values()), null);
+
+        // Full page calls countMatching
+        var fullPage = service.list(CUSTOMER, Role.CUSTOMER, null, null, 0, 1);
+        assertEquals(7L, fullPage.totalElements());
+        assertEquals(1, fullPage.content().size());
+        assertEquals(new BigDecimal("130000.00"), fullPage.content().getFirst().totalAmount());
+        verify(orders).findPage(4L, null, null, 0, 1);
+        verify(orders).countMatching(4L, null, null);
+
+        // Partial first page skips countMatching
+        clearInvocations(orders);
+        var partialPage = service.list(CUSTOMER, Role.CUSTOMER, null, null, 0, 20);
+        assertEquals(1L, partialPage.totalElements());
+        verify(orders).findPage(4L, null, null, 0, 20);
+        verify(orders, never()).countMatching(any(), any(), any());
 
         var active = List.of(OrderStatus.PENDING, OrderStatus.CONFIRMED, OrderStatus.PROCESSING, OrderStatus.SHIPPING);
         service.list(EMPLOYEE, Role.EMPLOYEE, null, null, 0, 20);
@@ -187,7 +196,7 @@ class OrderServiceTest {
     }
 
     @Test void ownershipIsCheckedBeforeAnyMutation() {
-        when(orders.findById(1001L)).thenReturn(Optional.of(order(OrderType.DELIVERY, OrderStatus.PENDING)));
+        when(orders.findByIdWithItems(1001L)).thenReturn(Optional.of(order(OrderType.DELIVERY, OrderStatus.PENDING)));
         when(orders.findByIdForUpdate(1001L)).thenReturn(Optional.of(order(OrderType.DELIVERY, OrderStatus.PENDING)));
         assertCode("FORBIDDEN", () -> service.get(5, Role.CUSTOMER, 1001));
         assertCode("FORBIDDEN", () -> service.cancel(5, 1001));
@@ -380,7 +389,7 @@ class OrderServiceTest {
     }
 
     @Test void disabledConcurrencyControlReadsOrderWithoutLockAndRejectsRepeatedCancel() {
-        when(orders.findById(1001L)).thenReturn(Optional.of(order(OrderType.DINE_IN, OrderStatus.CANCELLED)));
+        when(orders.findByIdWithItems(1001L)).thenReturn(Optional.of(order(OrderType.DINE_IN, OrderStatus.CANCELLED)));
         assertCode("INVALID_ORDER_TRANSITION", () -> phase1.cancel(CUSTOMER, 1001));
         verify(orders, never()).findByIdForUpdate(anyLong());
     }
