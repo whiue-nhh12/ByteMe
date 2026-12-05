@@ -27,6 +27,8 @@ services:
       DB_PASSWORD: ${DB_PASSWORD:-local-development-only}
       AUTH_JWT_PRIVATE_KEY_FILE: /run/auth/private.pem
       AUTH_JWT_PUBLIC_KEY_FILE: /run/auth/public.pem
+      # Benchmark A/B: false = hành vi Pha 1 (chỉ cho lượt A); mặc định true.
+      BYTEME_CHECKOUT_CONCURRENCY_CONTROL: ${BYTEME_CHECKOUT_CONCURRENCY_CONTROL:-true}
     ports:
       - "127.0.0.1:${SERVER_PORT:-8080}:8080"
     volumes:

@@ -12,11 +12,15 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.example.service.CartService;
 import org.example.common.BusinessException;
+import org.example.common.ConcurrencyControl;
 import org.example.dto.FoodDto;
 import org.example.service.FoodService;
 import org.example.dto.*;
 import org.example.entity.*;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.example.repository.CheckoutIdempotencyRepository;
 import org.example.repository.OrderRepository;
+import org.example.service.CheckoutIdempotencyService;
 import org.example.service.OrderService;
 import org.example.shared.api.Role;
 import static org.junit.jupiter.api.Assertions.*;
@@ -30,13 +34,20 @@ class OrderServiceTest {
     OrderRepository orders;
     CartService carts;
     FoodService foods;
+    CheckoutIdempotencyRepository keys;
     OrderService service;
+    OrderService phase1;
 
     @BeforeEach void setUp() {
         orders = mock(OrderRepository.class);
         carts = mock(CartService.class);
         foods = mock(FoodService.class);
-        service = new OrderService(orders, carts, foods, Clock.fixed(NOW, ZoneOffset.UTC));
+        keys = mock(CheckoutIdempotencyRepository.class);
+        var idempotency = new CheckoutIdempotencyService(keys, new ObjectMapper().findAndRegisterModules());
+        service = new OrderService(orders, carts, foods, idempotency, ConcurrencyControl.ENABLED,
+                Clock.fixed(NOW, ZoneOffset.UTC));
+        phase1 = new OrderService(orders, carts, foods, idempotency, ConcurrencyControl.DISABLED,
+                Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     static CreateOrderRequest dineIn() {
@@ -95,8 +106,8 @@ class OrderServiceTest {
         assertEquals(new BigDecimal("155000.00"), result.totalAmount());
         var sequence = inOrder(carts, foods, orders);
         sequence.verify(carts).getItemsForCheckout(4);
-        sequence.verify(foods).reserveStock(5, 1);
         sequence.verify(foods).reserveStock(1, 2);
+        sequence.verify(foods).reserveStock(5, 1);
         sequence.verify(orders).save(any());
         sequence.verify(carts).clearCart(4);
     }
@@ -186,6 +197,7 @@ class OrderServiceTest {
 
     @Test void ownershipIsCheckedBeforeAnyMutation() {
         when(orders.findByIdWithItems(1001L)).thenReturn(Optional.of(order(OrderType.DELIVERY, OrderStatus.PENDING)));
+        when(orders.findByIdForUpdate(1001L)).thenReturn(Optional.of(order(OrderType.DELIVERY, OrderStatus.PENDING)));
         assertCode("FORBIDDEN", () -> service.get(5, Role.CUSTOMER, 1001));
         assertCode("FORBIDDEN", () -> service.cancel(5, 1001));
         assertEquals(1001L, service.get(CUSTOMER, Role.CUSTOMER, 1001).id());
@@ -210,7 +222,7 @@ class OrderServiceTest {
                     if (next == OrderStatus.PENDING) continue;
                     var existing = order(type, current);
                     Long confirmedBefore = existing.getConfirmedBy();
-                    when(orders.findByIdWithItems(1001L)).thenReturn(Optional.of(existing));
+                    when(orders.findByIdForUpdate(1001L)).thenReturn(Optional.of(existing));
                     boolean allowed = (current == OrderStatus.PENDING && (next == OrderStatus.CONFIRMED || next == OrderStatus.CANCELLED))
                             || (current == OrderStatus.CONFIRMED && (next == OrderStatus.PROCESSING || next == OrderStatus.CANCELLED))
                             || (current == OrderStatus.PROCESSING && (next == OrderStatus.CANCELLED
@@ -226,6 +238,10 @@ class OrderServiceTest {
                         } else assertEquals(confirmedBefore, result.confirmedBy());
                         if (next == OrderStatus.CANCELLED) assertEquals(NOW, result.cancelledAt());
                         if (next == OrderStatus.COMPLETED) assertEquals(NOW, result.completedAt());
+                    } else if (current == OrderStatus.CANCELLED && next == OrderStatus.CANCELLED) {
+                        var replay = service.updateStatus(EMPLOYEE, 1001, next);
+                        assertEquals(existing.getCancelledAt(), replay.cancelledAt());
+                        assertEquals(existing.getUpdatedAt(), replay.updatedAt());
                     } else {
                         assertCode("INVALID_ORDER_TRANSITION", () -> service.updateStatus(EMPLOYEE, 1001, next));
                         assertEquals(current, existing.getStatus());
@@ -237,35 +253,144 @@ class OrderServiceTest {
     }
 
     @Test void confirmIsPendingToConfirmedOnly() {
-        when(orders.findByIdWithItems(1001L)).thenReturn(Optional.of(order(OrderType.DINE_IN, OrderStatus.PENDING)));
+        when(orders.findByIdForUpdate(1001L)).thenReturn(Optional.of(order(OrderType.DINE_IN, OrderStatus.PENDING)));
         var confirmed = service.confirm(EMPLOYEE, 1001);
         assertEquals(OrderStatus.CONFIRMED, confirmed.status());
         assertEquals(2L, confirmed.confirmedBy());
-        when(orders.findByIdWithItems(1001L)).thenReturn(Optional.of(order(OrderType.DINE_IN, OrderStatus.CONFIRMED)));
+        when(orders.findByIdForUpdate(1001L)).thenReturn(Optional.of(order(OrderType.DINE_IN, OrderStatus.CONFIRMED)));
         assertCode("INVALID_ORDER_TRANSITION", () -> service.confirm(EMPLOYEE, 1001));
     }
 
-    @Test void customerCanOnlyCancelPendingAndStockIsRestoredOnceInItemOrder() {
+    @Test void customerCanOnlyCancelPendingAndStockIsRestoredOnceInFoodIdOrder() {
         var pending = order(OrderType.DELIVERY, OrderStatus.PENDING);
         pending.getItems().add(OrderItem.builder().order(pending).foodId(3L).foodName("Trà")
                 .unitPrice(new BigDecimal("25000.00")).quantity(1).build());
         pending.getItems().addFirst(OrderItem.builder().order(pending).foodId(7L).foodName("Chè")
                 .unitPrice(new BigDecimal("30000.00")).quantity(4).build());
-        when(orders.findByIdWithItems(1001L)).thenReturn(Optional.of(pending));
+        when(orders.findByIdForUpdate(1001L)).thenReturn(Optional.of(pending));
         var cancelled = service.cancel(CUSTOMER, 1001);
         assertEquals(OrderStatus.CANCELLED, cancelled.status());
         assertNull(cancelled.confirmedBy());
         assertEquals(NOW, cancelled.cancelledAt());
         var sequence = inOrder(foods);
-        sequence.verify(foods).releaseStock(7, 4);
         sequence.verify(foods).releaseStock(1, 2);
         sequence.verify(foods).releaseStock(3, 1);
+        sequence.verify(foods).releaseStock(7, 4);
 
-        assertCode("INVALID_ORDER_TRANSITION", () -> service.cancel(CUSTOMER, 1001));
+        assertEquals(cancelled, service.cancel(CUSTOMER, 1001));
+        assertCode("FORBIDDEN", () -> service.cancel(5, 1001));
         for (var status : List.of(OrderStatus.CONFIRMED, OrderStatus.PROCESSING, OrderStatus.SHIPPING, OrderStatus.COMPLETED)) {
-            when(orders.findByIdWithItems(1001L)).thenReturn(Optional.of(order(OrderType.DELIVERY, status)));
+            when(orders.findByIdForUpdate(1001L)).thenReturn(Optional.of(order(OrderType.DELIVERY, status)));
             assertCode("INVALID_ORDER_TRANSITION", () -> service.cancel(CUSTOMER, 1001));
         }
         verify(foods, times(1)).releaseStock(1, 2);
+    }
+
+    static CheckoutIdempotencyRepository.StoredCheckout stored(String hash, String json) {
+        return new CheckoutIdempotencyRepository.StoredCheckout() {
+            public String getRequestHash() { return hash; }
+            public String getResponseJson() { return json; }
+        };
+    }
+
+    @Test void malformedIdempotencyKeyIsRejectedBeforeTouchingTheDatabase() {
+        for (String key : List.of("", " ", "a b", "khóa", "x".repeat(65), "k\n"))
+            assertCode("INVALID_IDEMPOTENCY_KEY", () -> service.create(CUSTOMER, dineIn(), key));
+        verifyNoInteractions(carts, foods, orders, keys);
+    }
+
+    @Test void fingerprintIgnoresWhitespaceButNotCheckoutFields() {
+        String base = CheckoutIdempotencyService.fingerprint(
+                new CreateOrderRequest(OrderType.DINE_IN, "B05", null, null, null, PaymentMethod.CASH, "Ít cay"));
+        assertEquals(64, base.length());
+        assertNotEquals(base, CheckoutIdempotencyService.fingerprint(
+                new CreateOrderRequest(OrderType.DINE_IN, "B06", null, null, null, PaymentMethod.CASH, "Ít cay")));
+        assertNotEquals(base, CheckoutIdempotencyService.fingerprint(
+                new CreateOrderRequest(OrderType.DINE_IN, "B05", null, null, null, PaymentMethod.BANK_TRANSFER, "Ít cay")));
+        assertNotEquals(base, CheckoutIdempotencyService.fingerprint(
+                new CreateOrderRequest(OrderType.DINE_IN, "B05", null, null, null, PaymentMethod.CASH, null)));
+        // Field boundaries are length-prefixed, so moving text between fields changes the hash.
+        assertNotEquals(CheckoutIdempotencyService.fingerprint(
+                        new CreateOrderRequest(OrderType.DELIVERY, null, "ab", "c", "d", PaymentMethod.COD, null)),
+                CheckoutIdempotencyService.fingerprint(
+                        new CreateOrderRequest(OrderType.DELIVERY, null, "a", "bc", "d", PaymentMethod.COD, null)));
+    }
+
+    @Test void newKeyStoresTheResponseInTheCheckoutTransaction() {
+        var cart = new LinkedHashMap<Long, Integer>();
+        cart.put(1L, 2);
+        when(carts.getItemsForCheckout(4)).thenReturn(cart);
+        when(foods.reserveStock(1, 2)).thenReturn(food(1, "Phở", "65000.00"));
+        when(orders.save(any())).thenAnswer(call -> {
+            Order input = call.getArgument(0);
+            input.setId(1010L);
+            return input;
+        });
+        when(keys.find(4, "key-1")).thenReturn(Optional.empty());
+
+        var result = service.create(CUSTOMER, dineIn(), "key-1");
+
+        var order = inOrder(carts, keys);
+        order.verify(carts).lockForCheckout(4);
+        order.verify(keys).find(4, "key-1");
+        order.verify(carts).clearCart(4);
+        order.verify(keys).insert(eq(4L), eq("key-1"), eq(CheckoutIdempotencyService.fingerprint(
+                new CreateOrderRequest(OrderType.DINE_IN, "B05", null, null, null, PaymentMethod.CASH, "Ít cay"))),
+                eq(1010L), contains("\"id\":1010"));
+        assertEquals(1010L, result.id());
+    }
+
+    @Test void sameKeyAndPayloadReplaysStoredResponseWithoutTouchingCartOrStock() throws Exception {
+        var original = OrderDto.fromEntity(order(OrderType.DINE_IN, OrderStatus.PENDING));
+        String hash = CheckoutIdempotencyService.fingerprint(
+                new CreateOrderRequest(OrderType.DINE_IN, "B05", null, null, null, PaymentMethod.CASH, "Ít cay"));
+        when(keys.find(4, "key-1")).thenReturn(Optional.of(stored(hash,
+                new ObjectMapper().findAndRegisterModules().writeValueAsString(original))));
+
+        assertEquals(original, service.create(CUSTOMER, dineIn(), "key-1"));
+        verify(carts).lockForCheckout(4);
+        verify(carts, never()).getItemsForCheckout(anyLong());
+        verify(carts, never()).clearCart(anyLong());
+        verifyNoInteractions(foods, orders);
+        verify(keys, never()).insert(anyLong(), any(), any(), anyLong(), any());
+    }
+
+    @Test void sameKeyWithDifferentPayloadIsRejected() {
+        when(keys.find(4, "key-1")).thenReturn(Optional.of(stored("0".repeat(64), "{}")));
+        assertCode("IDEMPOTENCY_KEY_REUSED", () -> service.create(CUSTOMER, dineIn(), "key-1"));
+        verify(carts, never()).getItemsForCheckout(anyLong());
+        verifyNoInteractions(foods, orders);
+        verify(keys, never()).insert(anyLong(), any(), any(), anyLong(), any());
+    }
+
+    @Test void checkoutWithoutKeyKeepsPhaseOneFlow() {
+        when(carts.getItemsForCheckout(4)).thenReturn(Map.of());
+        assertCode("EMPTY_CART", () -> service.create(CUSTOMER, dineIn(), null));
+        verify(carts, never()).lockForCheckout(anyLong());
+        verifyNoInteractions(keys);
+    }
+
+    @Test void disabledConcurrencyControlIgnoresKeyAndKeepsCartOrder() {
+        var cart = new LinkedHashMap<Long, Integer>();
+        cart.put(5L, 1);
+        cart.put(1L, 2);
+        when(carts.getItemsForCheckout(4)).thenReturn(cart);
+        when(foods.reserveStock(1, 2)).thenReturn(food(1, "Phở", "65000.00"));
+        when(foods.reserveStock(5, 1)).thenReturn(food(5, "Trà", "25000.00"));
+        when(orders.save(any())).thenAnswer(call -> call.getArgument(0));
+
+        phase1.create(CUSTOMER, dineIn(), "not a valid key but ignored");
+
+        var order = inOrder(foods);
+        order.verify(foods).reserveStock(5, 1);
+        order.verify(foods).reserveStock(1, 2);
+        verify(carts, never()).lockForCheckout(anyLong());
+        verifyNoInteractions(keys);
+    }
+
+    @Test void disabledConcurrencyControlReadsOrderWithoutLockAndRejectsRepeatedCancel() {
+        when(orders.findByIdWithItems(1001L)).thenReturn(Optional.of(order(OrderType.DINE_IN, OrderStatus.CANCELLED)));
+        assertCode("INVALID_ORDER_TRANSITION", () -> phase1.cancel(CUSTOMER, 1001));
+        verify(orders, never()).findByIdForUpdate(anyLong());
     }
 }

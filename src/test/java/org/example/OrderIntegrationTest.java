@@ -7,10 +7,15 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.cache.CacheManager;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
@@ -21,12 +26,14 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.util.AopTestUtils;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.example.dto.AddToCartRequest;
+import org.example.dto.FoodRequest;
 import org.example.dto.UpdateCartItemRequest;
 import org.example.service.CartService;
 import org.example.common.BusinessException;
 import org.example.dto.CreateOrderRequest;
 import org.example.entity.*;
 import org.example.service.OrderService;
+import org.example.service.FoodService;
 import org.example.shared.api.Role;
 import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.junit.jupiter.Container;
@@ -55,18 +62,249 @@ class OrderIntegrationTest {
 
     @Autowired JdbcTemplate db;
     @Autowired OrderService service;
+    @Autowired FoodService foodService;
+    @Autowired CacheManager cacheManager;
     @Autowired TransactionTemplate transactions;
     @MockitoSpyBean CartService carts;
 
     @BeforeEach void seed() {
-        for (String table : List.of("order_items", "orders", "cart_items", "carts", "foods", "categories", "users"))
+        for (String table : List.of("checkout_idempotency", "order_items", "orders", "cart_items", "carts", "foods", "categories", "users"))
             db.update("DELETE FROM " + table);
         new ResourceDatabasePopulator(new ClassPathResource("db/seed.sql"))
                 .execute(Objects.requireNonNull(db.getDataSource()));
+        cacheManager.getCacheNames().forEach(name -> cacheManager.getCache(name).clear());
     }
 
     private CartService cartTarget() {
         return AopTestUtils.getUltimateTargetObject(carts);
+    }
+
+    @Test void concurrentCustomersCannotBothBuyTheLastUnit() throws Exception {
+        db.update("DELETE FROM cart_items WHERE cart_id IN (1, 2)");
+        db.update("INSERT INTO cart_items (cart_id, food_id, quantity) VALUES (1, 1, 1), (2, 1, 1)");
+        db.update("UPDATE foods SET stock_quantity = 1 WHERE id = 1");
+
+        var results = race(() -> checkoutResult(4), () -> checkoutResult(5));
+
+        assertEquals(List.of("CREATED", "INSUFFICIENT_STOCK"), results.stream().sorted().toList());
+        assertEquals(0, stock(1));
+        assertEquals(1, db.queryForObject("SELECT SUM(quantity) FROM order_items WHERE order_id > 1008", Integer.class));
+        assertEquals(1, db.queryForObject("SELECT COUNT(*) FROM cart_items WHERE cart_id IN (1, 2)", Integer.class));
+    }
+
+    @Test void checkoutAndAddCanOnlyConsumeTheCartInAValidOrder() throws Exception {
+        db.update("DELETE FROM cart_items WHERE cart_id = 1 AND food_id <> 1");
+        int before = stock(1);
+
+        var placed = race(() -> service.create(CUSTOMER, dineIn()).items().getFirst().quantity(), () -> {
+            carts.addToCart(CUSTOMER, add(1, 1));
+            return 0;
+        }).getFirst();
+
+        var remaining = db.queryForObject(
+                "SELECT COALESCE(SUM(quantity), 0) FROM cart_items WHERE cart_id = 1", Integer.class);
+        assertEquals(3, placed + remaining);
+        assertEquals(before - placed, stock(1));
+    }
+
+    @Test void concurrentDoubleCheckoutWithDifferentKeysCreatesOnlyOneOrder() throws Exception {
+        int beforeFood1 = stock(1);
+        int beforeFood2 = stock(2);
+        int beforeFood14 = stock(14);
+
+        var results = race(
+                () -> checkoutWithKeyResult(CUSTOMER, "double-cart-a"),
+                () -> checkoutWithKeyResult(CUSTOMER, "double-cart-b"));
+
+        assertEquals(1, results.stream().filter(org.example.dto.OrderDto.class::isInstance).count());
+        assertEquals(1, results.stream().filter("EMPTY_CART"::equals).count());
+        assertEquals(9, orderCount());
+        assertEquals(beforeFood1 - 2, stock(1));
+        assertEquals(beforeFood2 - 1, stock(2));
+        assertEquals(beforeFood14 - 2, stock(14));
+        assertEquals(0, db.queryForObject("SELECT COUNT(*) FROM cart_items WHERE cart_id = 1", Integer.class));
+    }
+
+    @Test void checkoutConcurrentWithCancellationKeepsStockConsistent() throws Exception {
+        int beforeFood1 = stock(1);
+        int beforeFood2 = stock(2);
+        int beforeFood5 = stock(5);
+        int beforeFood14 = stock(14);
+
+        var results = race(
+                () -> service.create(CUSTOMER, dineIn(), "checkout-cancel-race"),
+                () -> service.cancel(CUSTOMER, 1001));
+
+        var cancelled = results.stream()
+                .filter(org.example.dto.OrderDto.class::isInstance)
+                .map(org.example.dto.OrderDto.class::cast)
+                .filter(order -> order.id() == 1001L)
+                .findFirst().orElseThrow();
+        assertEquals(OrderStatus.CANCELLED, cancelled.status());
+        assertEquals(OrderStatus.CANCELLED, service.get(CUSTOMER, Role.CUSTOMER, 1001).status());
+        assertEquals(9, orderCount());
+        // Order 1001 returns two food 1 and two food 5; checkout consumes 2, 1, and 2 respectively.
+        assertEquals(beforeFood1, stock(1));
+        assertEquals(beforeFood2 - 1, stock(2));
+        assertEquals(beforeFood5 + 2, stock(5));
+        assertEquals(beforeFood14 - 2, stock(14));
+        assertEquals(0, db.queryForObject("SELECT COUNT(*) FROM cart_items WHERE cart_id = 1", Integer.class));
+    }
+
+    @Test void menuCacheInvalidatesAcrossCategoryChangesAndAdminWrites() {
+        assertTrue(foodService.getActiveFoods(1L).stream().anyMatch(food -> food.id() == 1L));
+        assertTrue(foodService.getActiveFoods(2L).stream().noneMatch(food -> food.id() == 1L));
+        assertEquals("Phở bò tái", foodService.getFoodById(1L).name());
+        var listCache = cacheManager.getCache("active-foods");
+        var detailCache = cacheManager.getCache("active-food-details");
+        assertNotNull(listCache.get(1L), "category list should be populated before admin writes");
+        assertNotNull(listCache.get(2L), "second category list should be populated before admin writes");
+        assertNotNull(detailCache.get(1L), "food detail should be populated before admin writes");
+
+        var created = foodService.createFood(new FoodRequest(1L, "Cache invalidation fixture", "created",
+                new BigDecimal("12000.00"), null, 7, "ACTIVE"));
+        assertNull(listCache.get(1L), "create should evict category lists");
+        assertNull(listCache.get(2L), "create should evict every category list");
+        assertNotNull(detailCache.get(1L), "create should keep unrelated detail entries");
+        assertTrue(foodService.getActiveFoods(1L).stream().anyMatch(food -> food.id().equals(created.id())));
+
+        foodService.updateFood(1L, new FoodRequest(2L, "Moved cache fixture", "updated description",
+                new BigDecimal("72000.00"), null, null, "ACTIVE"));
+        assertNull(listCache.get(1L), "update should evict lists from the old category");
+        assertNull(detailCache.get(1L), "update should evict the changed food detail");
+        assertFalse(foodService.getActiveFoods(1L).stream().anyMatch(food -> food.id() == 1L));
+        assertTrue(foodService.getActiveFoods(2L).stream().anyMatch(food -> food.id() == 1L
+                && food.price().compareTo(new BigDecimal("72000.00")) == 0));
+        assertEquals("updated description", foodService.getFoodById(1L).description());
+
+        foodService.deleteFood(1L);
+        assertNull(listCache.get(2L), "delete should evict the updated category list");
+        assertNull(detailCache.get(1L), "delete should evict the changed food detail");
+        assertFalse(foodService.getActiveFoods(2L).stream().anyMatch(food -> food.id() == 1L));
+        assertCode("FOOD_NOT_FOUND", () -> foodService.getFoodById(1L));
+    }
+
+    @Test void checkoutUsesDatabaseStockEvenWhenMenuCacheContainsOldStock() {
+        int cachedStock = foodService.getFoodById(1L).stockQuantity();
+        db.update("DELETE FROM cart_items WHERE cart_id = 1");
+        db.update("INSERT INTO cart_items (cart_id, food_id, quantity) VALUES (1, 1, 2)");
+        db.update("UPDATE foods SET stock_quantity = 1 WHERE id = 1");
+
+        // The deliberately stale menu cache says there is enough stock; checkout must reject from MySQL.
+        assertTrue(cachedStock >= 2);
+        assertEquals(cachedStock, foodService.getFoodById(1L).stockQuantity());
+        int ordersBefore = orderCount();
+        assertCode("INSUFFICIENT_STOCK", () -> service.create(CUSTOMER, dineIn(), "stale-menu-stock"));
+
+        assertEquals(1, stock(1));
+        assertEquals(ordersBefore, orderCount());
+        assertEquals(2, db.queryForObject("SELECT quantity FROM cart_items WHERE cart_id = 1 AND food_id = 1", Integer.class));
+    }
+
+    @Test void checkoutUsesDatabasePriceAndStatusEvenWhenMenuCacheIsStale() {
+        db.update("DELETE FROM cart_items WHERE cart_id = 1");
+        var cachedPrice = foodService.getFoodById(1L);
+        assertEquals(0, new BigDecimal("65000.00").compareTo(cachedPrice.price()));
+        db.update("INSERT INTO cart_items (cart_id, food_id, quantity) VALUES (1, 1, 2)");
+        db.update("UPDATE foods SET price = 88000.00 WHERE id = 1");
+        assertEquals(0, new BigDecimal("65000.00").compareTo(foodService.getFoodById(1L).price()));
+
+        var order = service.create(CUSTOMER, dineIn(), "stale-price");
+        assertEquals(0, new BigDecimal("88000.00").compareTo(order.items().getFirst().unitPrice()));
+        assertEquals(0, new BigDecimal("176000.00").compareTo(order.totalAmount()));
+
+        assertEquals("ACTIVE", foodService.getFoodById(2L).status());
+        db.update("INSERT INTO cart_items (cart_id, food_id, quantity) VALUES (1, 2, 1)");
+        db.update("UPDATE foods SET status = 'INACTIVE' WHERE id = 2");
+        assertEquals("ACTIVE", foodService.getFoodById(2L).status());
+        int stockBefore = stock(2);
+        int ordersBefore = orderCount();
+
+        assertCode("FOOD_UNAVAILABLE", () -> service.create(CUSTOMER, dineIn(), "stale-status"));
+        assertEquals(stockBefore, stock(2));
+        assertEquals(ordersBefore, orderCount());
+        assertEquals(1, db.queryForObject(
+                "SELECT quantity FROM cart_items WHERE cart_id = 1 AND food_id = 2", Integer.class));
+    }
+
+    @Test void sequentialRepeatedCancellationRestoresStockOnlyOnce() {
+        int beforeFood1 = stock(1);
+        int beforeFood5 = stock(5);
+
+        var first = service.cancel(CUSTOMER, 1001);
+        var second = service.cancel(CUSTOMER, 1001);
+        var thirdByEmployee = service.updateStatus(EMPLOYEE, 1001, OrderStatus.CANCELLED);
+
+        assertEquals(OrderStatus.CANCELLED, first.status());
+        assertEquals(first, second);
+        assertEquals(first, thirdByEmployee);
+        assertEquals(beforeFood1 + 2, stock(1));
+        assertEquals(beforeFood5 + 2, stock(5));
+    }
+
+    private Object checkoutWithKeyResult(long customerId, String key) {
+        try {
+            return service.create(customerId, dineIn(), key);
+        } catch (BusinessException error) {
+            return error.code();
+        }
+    }
+
+    @Test void adminEditWithoutStockKeepsTheCommittedDeduction() throws Exception {
+        int before = stock(1);
+        var request = new FoodRequest(1L, "Tên mới của phở", null, new BigDecimal("70000"),
+                null, null, null);
+
+        var unitPrice = race(() -> service.create(CUSTOMER, dineIn()).items().getFirst().unitPrice(), () -> {
+            foodService.updateFood(1L, request);
+            return BigDecimal.ZERO;
+        }).getFirst();
+
+        assertTrue(List.of(new BigDecimal("65000.00"), new BigDecimal("70000.00")).contains(unitPrice));
+        assertEquals(before - 2, stock(1));
+        assertEquals(request.name(), db.queryForObject("SELECT name FROM foods WHERE id = 1", String.class));
+    }
+
+    @Test void concurrentCustomerAndEmployeeCancellationRestoreStockOnce() throws Exception {
+        int beforeFood1 = stock(1);
+        int beforeFood5 = stock(5);
+
+        var results = race(() -> service.cancel(CUSTOMER, 1001),
+                () -> service.updateStatus(EMPLOYEE, 1001, OrderStatus.CANCELLED));
+
+        assertEquals(results.getFirst(), results.getLast());
+        assertEquals(OrderStatus.CANCELLED, results.getFirst().status());
+        assertEquals(beforeFood1 + 2, stock(1));
+        assertEquals(beforeFood5 + 2, stock(5));
+    }
+
+    private String checkoutResult(long customerId) {
+        try {
+            service.create(customerId, dineIn());
+            return "CREATED";
+        } catch (BusinessException error) {
+            return error.code();
+        }
+    }
+
+    private static <T> List<T> race(Callable<T> first, Callable<T> second) throws Exception {
+        var start = new CyclicBarrier(2);
+        try (var workers = Executors.newVirtualThreadPerTaskExecutor()) {
+            var a = workers.submit(() -> {
+                start.await(5, TimeUnit.SECONDS);
+                return first.call();
+            });
+            var b = workers.submit(() -> {
+                start.await(5, TimeUnit.SECONDS);
+                return second.call();
+            });
+            try {
+                return List.of(a.get(15, TimeUnit.SECONDS), b.get(15, TimeUnit.SECONDS));
+            } finally {
+                a.cancel(true);
+                b.cancel(true);
+            }
+        }
     }
 
     @Test void checkoutPersistsSnapshotsUpdatesStockAndClearsCart() {
@@ -291,5 +529,134 @@ class OrderIntegrationTest {
     private BigDecimal total(long orderId) {
         return db.queryForObject("SELECT COALESCE(SUM(unit_price * quantity), 0) FROM order_items WHERE order_id = ?",
                 BigDecimal.class, orderId);
+    }
+
+    // ---- Idempotency-Key (plan section 2.4 and test matrix cases 2, 3, 4)
+
+    private int orderCount() { return db.queryForObject("SELECT COUNT(*) FROM orders", Integer.class); }
+
+    private int keyRows(long userId) {
+        return db.queryForObject("SELECT COUNT(*) FROM checkout_idempotency WHERE user_id = ?", Integer.class, userId);
+    }
+
+    @Test void sequentialRetryWithSameKeyAndPayloadCreatesOneOrder() {
+        int stock1 = stock(1);
+        var first = service.create(CUSTOMER, dineIn(), "retry-1");
+        var second = service.create(CUSTOMER, dineIn(), "retry-1");
+        var third = service.create(CUSTOMER, dineIn(), "retry-1");
+
+        assertEquals(first, second);
+        assertEquals(first, third);
+        assertEquals(9, orderCount());
+        assertEquals(stock1 - 2, stock(1));
+        assertEquals(1, keyRows(CUSTOMER));
+    }
+
+    @Test void concurrentRequestsWithSameKeyCreateOneOrderAndAllGetIt() throws Exception {
+        int stock1 = stock(1);
+        int stock14 = stock(14);
+        int workers = 8;
+        var start = new CyclicBarrier(workers);
+        List<java.util.concurrent.Future<Object>> futures = new java.util.ArrayList<>();
+        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            for (int i = 0; i < workers; i++) futures.add(pool.submit(() -> {
+                start.await(5, TimeUnit.SECONDS);
+                try {
+                    return service.create(CUSTOMER, dineIn(), "same-intent");
+                } catch (BusinessException error) {
+                    return error.code();
+                }
+            }));
+            List<Object> results = new java.util.ArrayList<>();
+            for (var future : futures) results.add(future.get(30, TimeUnit.SECONDS));
+
+            assertTrue(results.stream().allMatch(r -> r instanceof org.example.dto.OrderDto), results.toString());
+            assertEquals(1, results.stream().map(r -> ((org.example.dto.OrderDto) r).id()).distinct().count());
+        }
+        assertEquals(9, orderCount());
+        assertEquals(stock1 - 2, stock(1));
+        assertEquals(stock14 - 2, stock(14));
+        assertEquals(1, keyRows(CUSTOMER));
+    }
+
+    @Test void reusingKeyWithDifferentPayloadIsRejectedAndChangesNothing() {
+        var first = service.create(CUSTOMER, dineIn(), "reuse-1");
+        carts.addToCart(CUSTOMER, add(5, 1));
+        int stock5 = stock(5);
+        int cartItems = db.queryForObject("SELECT COUNT(*) FROM cart_items WHERE cart_id = 1", Integer.class);
+
+        for (var changed : List.of(
+                new CreateOrderRequest(OrderType.DINE_IN, "B06", null, null, null, PaymentMethod.CASH, "Ít cay"),
+                new CreateOrderRequest(OrderType.DINE_IN, "B05", null, null, null, PaymentMethod.BANK_TRANSFER, "Ít cay"),
+                new CreateOrderRequest(OrderType.DINE_IN, "B05", null, null, null, PaymentMethod.CASH, "Không hành"),
+                new CreateOrderRequest(OrderType.DELIVERY, null, "Khách", "0900000004", "Địa chỉ", PaymentMethod.COD, null)))
+            assertCode("IDEMPOTENCY_KEY_REUSED", () -> service.create(CUSTOMER, changed, "reuse-1"));
+
+        assertEquals(9, orderCount());
+        assertEquals(stock5, stock(5));
+        assertEquals(cartItems, db.queryForObject("SELECT COUNT(*) FROM cart_items WHERE cart_id = 1", Integer.class));
+        assertEquals(OrderStatus.PENDING, service.get(CUSTOMER, Role.CUSTOMER, first.id()).status());
+    }
+
+    @Test void retryAfterLostResponseReturnsCommittedOrderEvenIfCartChanged() {
+        var committed = service.create(CUSTOMER, dineIn(), "lost-response");
+        // The client never saw the 201, keeps shopping, then retries the same intent.
+        carts.addToCart(CUSTOMER, add(5, 2));
+        int stock5 = stock(5);
+
+        var retried = service.create(CUSTOMER, dineIn(), "lost-response");
+
+        assertEquals(committed, retried);
+        assertEquals(9, orderCount());
+        assertEquals(stock5, stock(5));
+        assertEquals(1, db.queryForObject("SELECT COUNT(*) FROM cart_items WHERE cart_id = 1", Integer.class));
+    }
+
+    @Test void replayReturnsOriginalResponseAfterCancellation() {
+        var created = service.create(CUSTOMER, dineIn(), "then-cancel");
+        service.cancel(CUSTOMER, created.id());
+        var replay = service.create(CUSTOMER, dineIn(), "then-cancel");
+        assertEquals(created, replay);
+        assertEquals(OrderStatus.PENDING, replay.status());
+        assertEquals(OrderStatus.CANCELLED, service.get(CUSTOMER, Role.CUSTOMER, created.id()).status());
+    }
+
+    @Test void failedCheckoutDoesNotStoreKeySoTheSameKeyCanSucceedLater() {
+        db.update("UPDATE foods SET stock_quantity = 0 WHERE id = 14");
+        assertCode("INSUFFICIENT_STOCK", () -> service.create(CUSTOMER, dineIn(), "after-restock"));
+        assertEquals(0, keyRows(CUSTOMER));
+        assertEquals(8, orderCount());
+
+        db.update("UPDATE foods SET stock_quantity = 5 WHERE id = 14");
+        var order = service.create(CUSTOMER, dineIn(), "after-restock");
+        assertEquals(1, keyRows(CUSTOMER));
+        assertEquals(order, service.create(CUSTOMER, dineIn(), "after-restock"));
+    }
+
+    @Test void failureAfterStoringKeyRollsBackOrderStockCartAndKey() {
+        int stock1 = stock(1);
+        assertThrows(IllegalStateException.class, () -> transactions.executeWithoutResult(status -> {
+            service.create(CUSTOMER, dineIn(), "rollback-1");
+            throw new IllegalStateException("Synthetic failure before commit");
+        }));
+        assertEquals(0, keyRows(CUSTOMER));
+        assertEquals(8, orderCount());
+        assertEquals(stock1, stock(1));
+        assertEquals(3, db.queryForObject("SELECT COUNT(*) FROM cart_items WHERE cart_id = 1", Integer.class));
+    }
+
+    @Test void sameKeyForDifferentCustomersIsIndependent() {
+        var mine = service.create(CUSTOMER, dineIn(), "shared-key");
+        var theirs = service.create(5, dineIn(), "shared-key");
+        assertNotEquals(mine.id(), theirs.id());
+        assertEquals(5L, theirs.userId());
+        assertEquals(10, orderCount());
+    }
+
+    @Test void invalidKeyIsRejectedWithoutWrites() {
+        int stock1 = stock(1);
+        assertCode("INVALID_IDEMPOTENCY_KEY", () -> service.create(CUSTOMER, dineIn(), "has space"));
+        assertEquals(stock1, stock(1));
+        assertEquals(8, orderCount());
     }
 }
