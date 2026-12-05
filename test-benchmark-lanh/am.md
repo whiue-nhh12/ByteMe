@@ -1,6 +1,6 @@
 ﻿# So sánh cache bật và tắt trên Kaggle
 
-Quy trình này dùng đúng nhánh `db-cache`, seed/schema cùng commit và script [`menu-cache-k6.js`](menu-cache-k6.js). Hai ca cần so sánh là cache bật (`MODE=warm`, backend `APP_CACHE_ENABLED=true`) và cache tắt (`MODE=uncached`, backend `APP_CACHE_ENABLED=false`). Cold không phải ca so sánh chính vì chỉ có một mẫu mỗi key.
+Quy trình này clone nhánh `tuan-duy`; schema, seed và script [`menu-cache-k6.js`](menu-cache-k6.js) đều lấy từ cùng checkout. Hai ca cần so sánh là cache bật (`MODE=warm`, backend `APP_CACHE_ENABLED=true`) và cache tắt (`MODE=uncached`, backend `APP_CACHE_ENABLED=false`). Cold không phải ca so sánh chính vì chỉ có một mẫu mỗi key.
 
 Giữ cùng commit, MySQL 8.4, DB/seed (6.000 foods), IDs, RATE, DURATION và Kaggle session. Mỗi ca có 3 lượt; script chạy warm-up tải ổn định riêng rồi mới đo bằng tải đến đều, cùng phân phối endpoint. Chỉ so metric của scenario `measure`; chỉ nhận kết quả khi cả `warmup` và `measure` đều không dropped iteration, checks pass, lỗi dưới 1%.
 
@@ -10,12 +10,12 @@ Tạo notebook Kaggle mới, chọn CPU, bật Internet:
 
 ```python
 %cd /kaggle/working
-!git clone --depth 1 --branch db-cache https://github.com/whiue-nhh12/ByteMe.git
+!git clone --depth 1 --branch tuan-duy https://github.com/whiue-nhh12/ByteMe.git
 %cd /kaggle/working/ByteMe
 !git rev-parse HEAD
 ```
 
-Lưu SHA. Tất cả artifacts (JAR/schema/seed/generator/k6) phải đến từ checkout này. Không dùng notebook tổng thể nếu mục tiêu là seed của `db-cache`: notebook đó cố định seed từ `BASE_COMMIT`.
+Lưu SHA. Tất cả artifacts (JAR/schema/seed/generator/k6) phải đến từ checkout này. Không dùng notebook tổng thể nếu muốn lấy seed từ `tuan-duy`: notebook đó cố định seed từ `BASE_COMMIT`.
 
 ## Cell 2 — Cài runtime Kaggle (chạy trước database)
 
@@ -105,7 +105,9 @@ backend_env=os.environ.copy(); backend_env.update({'DB_URL':'jdbc:mysql://127.0.
 server_log=open('/kaggle/working/server.log','w',buffering=1)
 server_proc=subprocess.Popen(['java','-Xms2g','-Xmx6g','-jar',str(repo/'target/application.jar')],stdout=server_log,stderr=subprocess.STDOUT,env=backend_env)
 for _ in range(120):
-    if server_proc.poll() is not None: raise RuntimeError('Backend exited; inspect /kaggle/working/server.log')
+    if server_proc.poll() is not None:
+        tail = ''.join(pathlib.Path('/kaggle/working/server.log').read_text(errors='replace').splitlines(keepends=True)[-60:])
+        raise RuntimeError('Backend exited during startup. Last 60 log lines:\n' + tail)
     try:
         r=requests.get('http://127.0.0.1:8080/actuator/health',timeout=2)
         if r.status_code==200 and r.json().get('status')=='UP': print('Backend UP'); break
@@ -117,7 +119,7 @@ else: raise TimeoutError('Backend health timeout; inspect server.log')
 Không gọi `GET /api/foods` trước kịch bản; health không làm ấm cache thực đơn.
 ## Cấu hình hai ca so sánh
 
-Dùng đúng cùng một DB (đã nạp 6.000 foods), backend code/SHA `db-cache`, JVM, IDs và workload. Hai ca là **cache bật** (`MODE=warm`, backend `APP_CACHE_ENABLED=true`) và **cache tắt** (`MODE=uncached`, backend `APP_CACHE_ENABLED=false`). `setup()` gửi cùng các request preflight ở cả hai ca; ở ca bật cache, chúng làm ấm cache trước khi đo. Không đo cold trong phép so sánh chính.
+Dùng đúng cùng một DB (đã nạp 6.000 foods), backend code/SHA từ nhánh `tuan-duy`, JVM, IDs và workload. Hai ca là **cache bật** (`MODE=warm`, backend `APP_CACHE_ENABLED=true`) và **cache tắt** (`MODE=uncached`, backend `APP_CACHE_ENABLED=false`). `setup()` gửi cùng các request preflight ở cả hai ca; ở ca bật cache, chúng làm ấm cache trước khi đo. Không đo cold trong phép so sánh chính.
 
 Sau khi preflight nạp các cache key, script chạy warm-up tải ổn định mặc định 25 request/giây trong 1 phút. Giai đoạn này được gắn `phase:warmup` và không dùng làm kết quả chính. Có 30 giây settle để các request warm-up hoàn tất; sau đó mới chạy phép đo 50 request/giây trong 5 phút, gắn `phase:measure`. Mỗi iteration tạo một request; phân phối cố định 40% toàn menu, 30% category, 30% chi tiết. Dùng cùng `RATE`, `DURATION`, `WARMUP_RATE`, `WARMUP_DURATION`, `WARMUP_SETTLE_DURATION`, IDs và VU cho cả hai chế độ. Warmup duration chỉ nhận giây/phút nguyên như `30s` hoặc `1m`. Nếu warm-up hoặc measure có dropped iteration, threshold lỗi, hay check fail, không chấp nhận lượt đó; giảm RATE giống nhau cho cả hai ca và chạy lại toàn bộ lượt.
 
@@ -158,7 +160,8 @@ def start_backend(cache_enabled, label):
                                    stdout=server_log, stderr=subprocess.STDOUT, env=backend_env)
     for _ in range(120):
         if server_proc.poll() is not None:
-            raise RuntimeError(f'Backend dừng; xem server-{label}.log')
+            tail = ''.join(pathlib.Path(f'/kaggle/working/server-{label}.log').read_text(errors='replace').splitlines(keepends=True)[-60:])
+            raise RuntimeError(f'Backend dừng; 60 dòng cuối server-{label}.log:\n' + tail)
         try:
             r = requests.get('http://127.0.0.1:8080/actuator/health', timeout=2)
             if r.status_code == 200 and r.json().get('status') == 'UP':
@@ -214,4 +217,4 @@ Mỗi lượt tạo CSV từng request và summary JSON. Trong CSV, lọc `scena
 
 Tính trung vị của ba p95 mỗi endpoint cho cache-on và cache-off; báo cả ba lượt, không chỉ giá trị trung bình. Phần trăm cải thiện p95 = `(p95_off - p95_on) / p95_off * 100`. Giữ summary JSON, CSV, log từng JVM, SHA commit, MySQL version, cấu hình runtime, số lượng DB, IDs, RATE/DURATION và thời điểm chạy. Không diễn giải latency client là cache hit ratio; script không đo metric hit/miss nội bộ.
 
-Đây là phép đo tác động của Caffeine trên cùng một bản code `db-cache`; nó không tự chứng minh toàn bộ thay đổi DB/concurrency so với code trước Pha 2. Muốn kết luận trước/sau toàn bộ cải tiến, cần chạy cùng workload trên commit baseline và commit `db-cache`, đồng thời giữ seed/schema tương thích và ghi rõ SHA của cả hai.
+Đây là phép đo tác động của Caffeine trên cùng một bản code lấy từ `tuan-duy`; nó không tự chứng minh toàn bộ thay đổi DB/concurrency so với code trước Pha 2. Muốn kết luận trước/sau toàn bộ cải tiến, cần chạy cùng workload trên commit baseline và commit `tuan-duy`, đồng thời giữ seed/schema tương thích và ghi rõ SHA của cả hai.

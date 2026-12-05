@@ -1,6 +1,5 @@
 package org.example.service;
 
-import lombok.RequiredArgsConstructor;
 import org.example.common.BusinessException;
 import org.example.common.ConcurrencyControl;
 import org.example.dto.FoodDto;
@@ -8,6 +7,7 @@ import org.example.dto.FoodRequest;
 import org.example.entity.Food;
 import org.example.repository.CategoryRepository;
 import org.example.repository.FoodRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.support.NoOpCacheManager;
@@ -24,7 +24,6 @@ import java.util.stream.Collectors;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 
 @Service
-@RequiredArgsConstructor
 public class FoodService {
 
     private static final String ACTIVE = "ACTIVE";
@@ -35,6 +34,16 @@ public class FoodService {
     private final CacheManager cacheManager;
     private final ReentrantReadWriteLock menuCacheLock = new ReentrantReadWriteLock();
 
+    @Autowired
+    public FoodService(FoodRepository foodRepository, CategoryRepository categoryRepository,
+                       ConcurrencyControl concurrency, CacheManager cacheManager) {
+        this.foodRepository = foodRepository;
+        this.categoryRepository = categoryRepository;
+        this.concurrency = concurrency;
+        this.cacheManager = cacheManager;
+    }
+
+    // Convenience constructor for isolated unit tests that do not configure a CacheManager.
     public FoodService(FoodRepository foodRepository, CategoryRepository categoryRepository,
                        ConcurrencyControl concurrency) {
         this(foodRepository, categoryRepository, concurrency, new NoOpCacheManager());
