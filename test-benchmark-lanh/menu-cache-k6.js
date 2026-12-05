@@ -11,6 +11,9 @@ const MODE = __ENV.MODE || 'warm';
 const BASE_URL = (__ENV.BASE_URL || 'http://127.0.0.1:8080').replace(/\/+$/, '');
 const RATE = Number(__ENV.RATE || 50); // target iterations (requests) per second
 const DURATION = __ENV.DURATION || '5m';
+const WARMUP_RATE = Number(__ENV.WARMUP_RATE || Math.min(RATE, 25));
+const WARMUP_DURATION = __ENV.WARMUP_DURATION || '1m';
+const WARMUP_SETTLE_DURATION = __ENV.WARMUP_SETTLE_DURATION || '30s';
 const PRE_ALLOCATED_VUS = Number(__ENV.PRE_ALLOCATED_VUS || 100);
 const MAX_VUS = Number(__ENV.MAX_VUS || 500);
 const REQUEST_TIMEOUT = __ENV.REQUEST_TIMEOUT || '30s';
@@ -24,11 +27,20 @@ function parseIds(value, fallback, label) {
   return ids;
 }
 
+function durationSeconds(value, label) {
+  const match = value.match(/^(\d+)(s|m)$/);
+  if (!match) throw new Error(`${label} must use integer seconds or minutes, for example 30s or 1m`);
+  return Number(match[1]) * (match[2] === 'm' ? 60 : 1);
+}
+
 // Seed IDs known ACTIVE; override only when using a different seed. Food 12 is INACTIVE.
 const FOOD_IDS = parseIds(__ENV.FOOD_IDS, '1,2,3,4,5,6,7,8,9,10,11,13,14,15,16,17,18', 'FOOD_IDS');
 const CATEGORY_IDS = parseIds(__ENV.CATEGORY_IDS, '1,2,3,4,5,6', 'CATEGORY_IDS');
 if (!['warm', 'uncached'].includes(MODE)) throw new Error('MODE must be warm or uncached');
 if (!Number.isSafeInteger(RATE) || RATE <= 0) throw new Error('RATE must be a positive integer');
+if (!Number.isSafeInteger(WARMUP_RATE) || WARMUP_RATE <= 0) throw new Error('WARMUP_RATE must be a positive integer');
+const measurementStartSeconds = durationSeconds(WARMUP_DURATION, 'WARMUP_DURATION') +
+  durationSeconds(WARMUP_SETTLE_DURATION, 'WARMUP_SETTLE_DURATION');
 if (!Number.isSafeInteger(PRE_ALLOCATED_VUS) || PRE_ALLOCATED_VUS <= 0 ||
     !Number.isSafeInteger(MAX_VUS) || MAX_VUS < PRE_ALLOCATED_VUS) {
   throw new Error('VUs must be positive integers and MAX_VUS >= PRE_ALLOCATED_VUS');
@@ -42,8 +54,18 @@ const trends = {
 
 export const options = {
   scenarios: {
-    fixed_arrival_rate: {
+    warmup: {
       executor: 'constant-arrival-rate',
+      rate: WARMUP_RATE,
+      timeUnit: '1s',
+      duration: WARMUP_DURATION,
+      preAllocatedVUs: PRE_ALLOCATED_VUS,
+      maxVUs: MAX_VUS,
+      gracefulStop: WARMUP_SETTLE_DURATION,
+    },
+    measure: {
+      executor: 'constant-arrival-rate',
+      startTime: `${measurementStartSeconds}s`,
       rate: RATE,
       timeUnit: '1s',
       duration: DURATION,
@@ -53,15 +75,19 @@ export const options = {
     },
   },
   thresholds: {
-    http_req_failed: ['rate<0.01'],
-    checks: ['rate==1'],
-    dropped_iterations: ['count==0'],
+    'http_req_failed{scenario:warmup}': ['rate<0.01'],
+    'checks{scenario:warmup}': ['rate==1'],
+    'dropped_iterations{scenario:warmup}': ['count==0'],
+    'http_req_failed{scenario:measure}': ['rate<0.01'],
+    'checks{scenario:measure}': ['rate==1'],
+    'dropped_iterations{scenario:measure}': ['count==0'],
   },
   summaryTrendStats: ['min', 'med', 'avg', 'max', 'p(90)', 'p(95)', 'p(99)'],
 };
 
 function get(url, endpoint, key) {
-  const tags = { endpoint, cache_key: key, mode: MODE };
+  const phase = exec.scenario.name;
+  const tags = { endpoint, cache_key: key, mode: MODE, phase };
   const response = http.get(url, { tags, timeout: REQUEST_TIMEOUT });
   check(response, { [`${endpoint} returns HTTP 200`]: (r) => r.status === 200 }, tags);
   trends[endpoint].add(response.timings.duration, tags);

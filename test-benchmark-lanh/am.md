@@ -2,7 +2,7 @@
 
 Quy trình này dùng đúng nhánh `db-cache`, seed/schema cùng commit và script [`menu-cache-k6.js`](menu-cache-k6.js). Hai ca cần so sánh là cache bật (`MODE=warm`, backend `APP_CACHE_ENABLED=true`) và cache tắt (`MODE=uncached`, backend `APP_CACHE_ENABLED=false`). Cold không phải ca so sánh chính vì chỉ có một mẫu mỗi key.
 
-Giữ cùng commit, MySQL 8.4, DB/seed (6.000 foods), IDs, RATE, DURATION và Kaggle session. Mỗi ca có 3 lượt; script dùng tải đến đều và cùng phân phối endpoint. Chỉ so kết quả khi `dropped_iterations=0`, checks pass, và lỗi dưới 1%.
+Giữ cùng commit, MySQL 8.4, DB/seed (6.000 foods), IDs, RATE, DURATION và Kaggle session. Mỗi ca có 3 lượt; script chạy warm-up tải ổn định riêng rồi mới đo bằng tải đến đều, cùng phân phối endpoint. Chỉ so metric của scenario `measure`; chỉ nhận kết quả khi cả `warmup` và `measure` đều không dropped iteration, checks pass, lỗi dưới 1%.
 
 ## Cell 1 — Clone code
 
@@ -42,7 +42,7 @@ run(['apt-get','install','-y','mysql-server'],env=apt_env)
 
 # k6 signed repository
 run(['gpg','--no-default-keyring','--keyring','/usr/share/keyrings/k6-archive-keyring.gpg','--keyserver','hkps://keyserver.ubuntu.com','--recv-keys','C5AD17C747E3415A3642D57D77C6C491D6AC1D69'])
-pathlib.Path('/etc/apt/sources.list.d/k6.list').write_text('deb [signed-by=/usr/share/keyrings/k6-archive-keyring.gpg] https://dl.k6.io/deb stable main\\n')
+pathlib.Path('/etc/apt/sources.list.d/k6.list').write_text('deb [signed-by=/usr/share/keyrings/k6-archive-keyring.gpg] https://dl.k6.io/deb stable main\n')
 run(['apt-get','update','-qq']); run(['apt-get','install','-y','k6'])
 
 # Kaggle Ubuntu images may not expose an init script; start mysqld directly if needed.
@@ -66,7 +66,7 @@ print(subprocess.check_output(['mysql','--version'],text=True))
 print(subprocess.check_output(['k6','version'],text=True))
 ```
 
-Sau cell này, chạy cell database bên dưới; bỏ qua yêu cầu tự cài runtime trong phần đó.
+Sau cell này, chạy Cell 3 để tạo database.
 ## Cell 3 — Database
 
 Theo README nạp dữ liệu, thứ tự bắt buộc: `schema.sql` → `seed.sql` → generator. Tạo MySQL 8.4 trong Kaggle (hoặc dùng runtime MySQL 8.4 đã cài), tạo DB `starter` rỗng, rồi chạy cell:
@@ -81,9 +81,13 @@ for p in [repo/'src/main/resources/db/schema.sql', repo/'src/main/resources/db/s
 subprocess.run(['python3',str(repo/'kaggle/benchmark/make-benchmark-foods.py'),'--total-foods','6000','--output','/kaggle/working/benchmark-foods.sql'],check=True)
 with open('/kaggle/working/benchmark-foods.sql','rb') as f: subprocess.run(['mysql','--protocol=TCP','-h','127.0.0.1','-u','starter','starter'],stdin=f,env=mysql_env,check=True)
 subprocess.run(['mysql','--protocol=TCP','-h','127.0.0.1','-u','starter','starter','-e',"SELECT COUNT(*) foods, SUM(status='ACTIVE') active FROM foods;"],env=mysql_env,check=True)
+mysql_version = subprocess.check_output(['mysql','--protocol=TCP','-h','127.0.0.1','-u','starter','starter','-N','-e','SELECT VERSION()'],env=mysql_env,text=True).strip()
+print('MySQL version:', mysql_version)
+if not mysql_version.startswith('8.4.'):
+    raise RuntimeError('Yêu cầu MySQL 8.4.x; dừng và không dùng số liệu để so sánh.')
 ```
 
-Kết quả phải là 6000 foods, 5399 ACTIVE. Không chạy cell này lại giữa các lượt; cell xóa và tạo lại DB. Đảm bảo MySQL server là 8.4.x trước khi đo.
+Kết quả phải là 6000 foods, 5399 ACTIVE và MySQL 8.4.x. Cell dừng nếu phiên bản không đúng. Không chạy cell này lại giữa các lượt; cell xóa và tạo lại DB.
 
 ## Cell 4 — Build và backend
 
@@ -115,11 +119,11 @@ Không gọi `GET /api/foods` trước kịch bản; health không làm ấm cac
 
 Dùng đúng cùng một DB (đã nạp 6.000 foods), backend code/SHA `db-cache`, JVM, IDs và workload. Hai ca là **cache bật** (`MODE=warm`, backend `APP_CACHE_ENABLED=true`) và **cache tắt** (`MODE=uncached`, backend `APP_CACHE_ENABLED=false`). `setup()` gửi cùng các request preflight ở cả hai ca; ở ca bật cache, chúng làm ấm cache trước khi đo. Không đo cold trong phép so sánh chính.
 
-Mỗi iteration tạo một request. Phân phối cố định 40% toàn menu, 30% category, 30% chi tiết. Mặc định tải cố định là 50 request/giây trong 5 phút. Dùng cùng `RATE`, `DURATION`, `FOOD_IDS`, `CATEGORY_IDS`, `PRE_ALLOCATED_VUS`, `MAX_VUS` cho mọi lượt. Nếu có `dropped_iterations > 0`, phép so sánh ở mức tải đó không hợp lệ: giảm RATE giống nhau cho cả hai ca rồi chạy lại.
+Sau khi preflight nạp các cache key, script chạy warm-up tải ổn định mặc định 25 request/giây trong 1 phút. Giai đoạn này được gắn `phase:warmup` và không dùng làm kết quả chính. Có 30 giây settle để các request warm-up hoàn tất; sau đó mới chạy phép đo 50 request/giây trong 5 phút, gắn `phase:measure`. Mỗi iteration tạo một request; phân phối cố định 40% toàn menu, 30% category, 30% chi tiết. Dùng cùng `RATE`, `DURATION`, `WARMUP_RATE`, `WARMUP_DURATION`, `WARMUP_SETTLE_DURATION`, IDs và VU cho cả hai chế độ. Warmup duration chỉ nhận giây/phút nguyên như `30s` hoặc `1m`. Nếu warm-up hoặc measure có dropped iteration, threshold lỗi, hay check fail, không chấp nhận lượt đó; giảm RATE giống nhau cho cả hai ca và chạy lại toàn bộ lượt.
 
 ## Cell 5 — Hàm restart backend và chạy một lượt k6
 
-Chạy cell này một lần sau Cell 3. Mỗi lượt dừng JVM, đổi cache flag, khởi động process mới trên cùng DB và đợi health `UP`; do đó cache bắt đầu rỗng. k6 `setup()` sẽ làm ấm cache cho MODE=warm trước thời gian đo.
+Chạy cell này một lần sau Cell 4. Mỗi lượt dừng JVM, đổi cache flag, khởi động process mới trên cùng DB và đợi health `UP`; cache bắt đầu rỗng. k6 `setup()` gửi cùng các request preflight ở cả hai chế độ. Sau đó scenario warmup chạy cùng workload nhẹ ở cả hai chế độ; chỉ scenario measure được dùng để so sánh.
 
 ```python
 import os, pathlib, subprocess, time, requests
@@ -166,13 +170,15 @@ def start_backend(cache_enabled, label):
     raise TimeoutError(f'Backend chưa UP; xem server-{label}.log')
 
 
-def run_k6(mode, label, rate=50, duration='5m'):
+def run_k6(mode, label, rate=50, duration='5m', warmup_rate=25, warmup_duration='1m'):
     env = os.environ.copy()
     env.update({
         'MODE': mode, 'BASE_URL': 'http://127.0.0.1:8080',
         'FOOD_IDS': '1,2,3,4,5,6,25,26,27,28,29,30',
         'CATEGORY_IDS': '1,2,3,4,5,6',
         'RATE': str(rate), 'DURATION': duration,
+        'WARMUP_RATE': str(warmup_rate), 'WARMUP_DURATION': warmup_duration,
+        'WARMUP_SETTLE_DURATION': '30s',
         'PRE_ALLOCATED_VUS': '100', 'MAX_VUS': '500',
     })
     summary = f'/kaggle/working/{label}-summary.json'
@@ -204,7 +210,7 @@ Nếu Kaggle không đủ sức chạy 50 RPS mà không drop, đừng giữ k�
 
 ## Đọc và lưu số liệu
 
-Mỗi lượt tạo CSV từng request và summary JSON. So sánh theo endpoint bằng các trend `menu_all_duration`, `menu_category_duration`, `food_detail_duration`: median, p90, p95, p99, max. Summary còn có `http_req_duration`, `http_reqs` (throughput), `http_req_failed`, `checks`, `dropped_iterations`, và VU. Chỉ so sánh hai chế độ nếu cả hai có 0 dropped iterations, mọi checks đều pass, và tỷ lệ lỗi đạt threshold. So sánh mỗi endpoint riêng; không gộp vì response toàn menu khác độ lớn với chi tiết món.
+Mỗi lượt tạo CSV từng request và summary JSON. Trong CSV, lọc `scenario=measure` hoặc `phase=measure`; bỏ warm-up khỏi latency/throughput chính. So sánh theo endpoint bằng các trend `menu_all_duration`, `menu_category_duration`, `food_detail_duration` có tag phase `measure`: median, p90, p95, p99, max. Summary có thresholds riêng cho `warmup` và `measure` để kiểm tra lỗi, checks và dropped iterations của cả hai giai đoạn. So sánh từng endpoint riêng; không gộp vì response toàn menu khác độ lớn với chi tiết món.
 
 Tính trung vị của ba p95 mỗi endpoint cho cache-on và cache-off; báo cả ba lượt, không chỉ giá trị trung bình. Phần trăm cải thiện p95 = `(p95_off - p95_on) / p95_off * 100`. Giữ summary JSON, CSV, log từng JVM, SHA commit, MySQL version, cấu hình runtime, số lượng DB, IDs, RATE/DURATION và thời điểm chạy. Không diễn giải latency client là cache hit ratio; script không đo metric hit/miss nội bộ.
 
