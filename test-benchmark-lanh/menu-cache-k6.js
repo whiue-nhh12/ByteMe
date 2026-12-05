@@ -1,186 +1,108 @@
-import http from 'k6/http';
+﻿import http from 'k6/http';
 import { check } from 'k6';
 import { Trend } from 'k6/metrics';
+import exec from 'k6/execution';
 
-// Run MODE=cold once immediately after restarting the backend. Each VU requests
-// a different cache key, so one cold run samples every selected key exactly once.
-// Run MODE=warm on the same backend afterward; setup() primes the same keys.
-// MODE=uncached is an optional control with APP_CACHE_ENABLED=false.
+// Two comparison cases:
+// MODE=warm: backend cache enabled; setup primes every selected cache key.
+// MODE=uncached: backend cache disabled; setup warms JVM/DB path only.
+// Keep RATE, DURATION, IDs, data, and runtime identical between the two runs.
 const MODE = __ENV.MODE || 'warm';
 const BASE_URL = (__ENV.BASE_URL || 'http://127.0.0.1:8080').replace(/\/+$/, '');
+const RATE = Number(__ENV.RATE || 50); // target iterations (requests) per second
+const DURATION = __ENV.DURATION || '5m';
+const PRE_ALLOCATED_VUS = Number(__ENV.PRE_ALLOCATED_VUS || 100);
+const MAX_VUS = Number(__ENV.MAX_VUS || 500);
+const REQUEST_TIMEOUT = __ENV.REQUEST_TIMEOUT || '30s';
 
 function parseIds(value, fallback, label) {
   const ids = (value || fallback).split(',').map((item) => Number(item.trim()));
-  if (ids.length === 0 || ids.some((id) => !Number.isSafeInteger(id) || id <= 0)) {
-    throw new Error(`${label} must be a comma-separated list of positive integer IDs`);
+  if (!ids.length || ids.some((id) => !Number.isSafeInteger(id) || id <= 0)) {
+    throw new Error(`${label} must be comma-separated positive integer IDs`);
   }
-  if (new Set(ids).size !== ids.length) {
-    throw new Error(`${label} must not contain duplicate IDs`);
-  }
+  if (new Set(ids).size !== ids.length) throw new Error(`${label} must not contain duplicate IDs`);
   return ids;
 }
 
-// IDs match src/main/resources/db/seed.sql. Override them if the Kaggle dataset
-// has different seed data. Food 12 is intentionally excluded because it is INACTIVE.
-const FOOD_IDS = parseIds(
-  __ENV.FOOD_IDS,
-  '1,2,3,4,5,6,7,8,9,10,11,13,14,15,16,17,18',
-  'FOOD_IDS',
-);
+// Seed IDs known ACTIVE; override only when using a different seed. Food 12 is INACTIVE.
+const FOOD_IDS = parseIds(__ENV.FOOD_IDS, '1,2,3,4,5,6,7,8,9,10,11,13,14,15,16,17,18', 'FOOD_IDS');
 const CATEGORY_IDS = parseIds(__ENV.CATEGORY_IDS, '1,2,3,4,5,6', 'CATEGORY_IDS');
-const COLD_KEY_COUNT = FOOD_IDS.length + CATEGORY_IDS.length + 1; // food details + category lists + "all"
-
-if (!['cold', 'warm', 'uncached'].includes(MODE)) {
-  throw new Error('MODE must be one of: cold, warm, uncached');
+if (!['warm', 'uncached'].includes(MODE)) throw new Error('MODE must be warm or uncached');
+if (!Number.isSafeInteger(RATE) || RATE <= 0) throw new Error('RATE must be a positive integer');
+if (!Number.isSafeInteger(PRE_ALLOCATED_VUS) || PRE_ALLOCATED_VUS <= 0 ||
+    !Number.isSafeInteger(MAX_VUS) || MAX_VUS < PRE_ALLOCATED_VUS) {
+  throw new Error('VUs must be positive integers and MAX_VUS >= PRE_ALLOCATED_VUS');
 }
 
-const VUS_LOW = Number(__ENV.VUS_LOW || 50);
-const VUS_MID = Number(__ENV.VUS_MID || 200);
-const VUS_HIGH = Number(__ENV.VUS_HIGH || 500);
-const STAGE_LOW = __ENV.STAGE_LOW || '30s';
-const STAGE_MID = __ENV.STAGE_MID || '60s';
-const STAGE_HIGH = __ENV.STAGE_HIGH || '60s';
-const STAGE_DOWN = __ENV.STAGE_DOWN || '30s';
-
-if ([VUS_LOW, VUS_MID, VUS_HIGH].some((vus) => !Number.isSafeInteger(vus) || vus <= 0)) {
-  throw new Error('VUS_LOW, VUS_MID, and VUS_HIGH must be positive integers');
-}
-
-const timing = {
-  cold: {
-    listAll: new Trend('cache_cold_list_all_ms', true),
-    listCategory: new Trend('cache_cold_list_category_ms', true),
-    foodDetail: new Trend('cache_cold_food_detail_ms', true),
-  },
-  warm: {
-    listAll: new Trend('cache_warm_list_all_ms', true),
-    listCategory: new Trend('cache_warm_list_category_ms', true),
-    foodDetail: new Trend('cache_warm_food_detail_ms', true),
-  },
-  uncached: {
-    listAll: new Trend('cache_disabled_list_all_ms', true),
-    listCategory: new Trend('cache_disabled_list_category_ms', true),
-    foodDetail: new Trend('cache_disabled_food_detail_ms', true),
-  },
+const trends = {
+  all: new Trend('menu_all_duration', true),
+  category: new Trend('menu_category_duration', true),
+  detail: new Trend('food_detail_duration', true),
 };
 
-export const options = MODE === 'cold'
-  ? {
-      scenarios: {
-        one_request_per_cold_key: {
-          executor: 'per-vu-iterations',
-          vus: COLD_KEY_COUNT,
-          iterations: 1,
-          maxDuration: '2m',
-        },
-      },
-      thresholds: {
-        http_req_failed: ['rate<0.01'],
-        checks: ['rate==1'],
-      },
-    }
-  : {
-      stages: [
-        { duration: STAGE_LOW, target: VUS_LOW },
-        { duration: STAGE_MID, target: VUS_MID },
-        { duration: STAGE_HIGH, target: VUS_HIGH },
-        { duration: STAGE_DOWN, target: 0 },
-      ],
-      thresholds: {
-        http_req_failed: ['rate<0.01'],
-        checks: ['rate==1'],
-      },
-    };
+export const options = {
+  scenarios: {
+    fixed_arrival_rate: {
+      executor: 'constant-arrival-rate',
+      rate: RATE,
+      timeUnit: '1s',
+      duration: DURATION,
+      preAllocatedVUs: PRE_ALLOCATED_VUS,
+      maxVUs: MAX_VUS,
+      gracefulStop: '30s',
+    },
+  },
+  thresholds: {
+    http_req_failed: ['rate<0.01'],
+    checks: ['rate==1'],
+    dropped_iterations: ['count==0'],
+  },
+  summaryTrendStats: ['min', 'med', 'avg', 'max', 'p(90)', 'p(95)', 'p(99)'],
+};
 
-function targets() {
-  const listAll = { endpoint: 'list_all', key: 'all', url: `${BASE_URL}/api/foods` };
-  const listCategories = CATEGORY_IDS.map((id) => ({
-    endpoint: 'list_category',
-    key: `category-${id}`,
-    url: `${BASE_URL}/api/foods?categoryId=${id}`,
-  }));
-  const foodDetails = FOOD_IDS.map((id) => ({
-    endpoint: 'food_detail',
-    key: `food-${id}`,
-    url: `${BASE_URL}/api/foods/${id}`,
-  }));
-  return [listAll, ...listCategories, ...foodDetails];
+function get(url, endpoint, key) {
+  const tags = { endpoint, cache_key: key, mode: MODE };
+  const response = http.get(url, { tags, timeout: REQUEST_TIMEOUT });
+  check(response, { [`${endpoint} returns HTTP 200`]: (r) => r.status === 200 }, tags);
+  trends[endpoint].add(response.timings.duration, tags);
 }
 
-function getTarget(target, phase) {
-  const tags = { endpoint: target.endpoint, cache_key: target.key, phase };
-  const response = http.get(target.url, { tags, responseType: 'text' });
-  const label = `${target.endpoint} ${target.key} returns HTTP 200`;
-  check(response, { [label]: (res) => res.status === 200 }, tags);
-  const trendName = target.endpoint === 'list_all'
-    ? 'listAll'
-    : target.endpoint === 'list_category' ? 'listCategory' : 'foodDetail';
-  timing[phase][trendName].add(response.timings.duration, tags);
-  return response;
+function targets() {
+  return [
+    { endpoint: 'all', key: 'all', url: `${BASE_URL}/api/foods` },
+    ...CATEGORY_IDS.map((id) => ({ endpoint: 'category', key: `category-${id}`, url: `${BASE_URL}/api/foods?categoryId=${id}` })),
+    ...FOOD_IDS.map((id) => ({ endpoint: 'detail', key: `food-${id}`, url: `${BASE_URL}/api/foods/${id}` })),
+  ];
 }
 
 export function setup() {
-  // Health is not cached and does not warm any menu key.
-  const health = http.get(`${BASE_URL}/actuator/health`, { tags: { endpoint: 'health' } });
-  if (health.status !== 200) {
-    throw new Error(`Backend health check failed: HTTP ${health.status} at ${BASE_URL}`);
+  const health = http.get(`${BASE_URL}/actuator/health`, { timeout: '10s', tags: { endpoint: 'health' } });
+  if (health.status !== 200 || health.json('status') !== 'UP') {
+    throw new Error(`Backend health check failed: HTTP ${health.status}`);
   }
-
-  // Warm/uncached load runs make setup traffic before measured VU traffic. In
-  // uncached mode these requests warm the JVM/DB path, but NoOpCacheManager stores nothing.
-  if (MODE !== 'cold') {
-    for (const target of targets()) {
-      const response = http.get(target.url, {
-        tags: { endpoint: target.endpoint, cache_key: target.key, phase: 'setup' },
-      });
-      if (response.status !== 200) {
-        throw new Error(`Setup request for ${target.key} failed: HTTP ${response.status}`);
-      }
-    }
+  // Prime cache only in the cache-enabled case. For uncached, same requests warm JVM/DB path.
+  for (const target of targets()) {
+    const response = http.get(target.url, {
+      timeout: REQUEST_TIMEOUT,
+      tags: { endpoint: target.endpoint, cache_key: target.key, phase: 'setup' },
+    });
+    if (response.status !== 200) throw new Error(`Preflight ${target.key} failed: HTTP ${response.status}`);
   }
+  return { ready: true };
 }
 
 export default function () {
-  if (MODE === 'cold') {
-    // Per-VU unique key mapping: 1 all-menu key, each category key, each active food ID.
-    const index = __VU - 1;
-    if (index === 0) {
-      getTarget({ endpoint: 'list_all', key: 'all', url: `${BASE_URL}/api/foods` }, MODE);
-    } else if (index <= CATEGORY_IDS.length) {
-      const categoryId = CATEGORY_IDS[index - 1];
-      getTarget({
-        endpoint: 'list_category',
-        key: `category-${categoryId}`,
-        url: `${BASE_URL}/api/foods?categoryId=${categoryId}`,
-      }, MODE);
-    } else {
-      const foodId = FOOD_IDS[index - CATEGORY_IDS.length - 1];
-      getTarget({
-        endpoint: 'food_detail',
-        key: `food-${foodId}`,
-        url: `${BASE_URL}/api/foods/${foodId}`,
-      }, MODE);
-    }
-    return;
-  }
-
-  // Same 40/30/30 endpoint mix for warm-cache and cache-disabled control runs.
-  const roll = Math.random();
-  if (roll < 0.4) {
-    getTarget({ endpoint: 'list_all', key: 'all', url: `${BASE_URL}/api/foods` }, MODE);
-  } else if (roll < 0.7) {
-    const categoryId = CATEGORY_IDS[Math.floor(Math.random() * CATEGORY_IDS.length)];
-    getTarget({
-      endpoint: 'list_category',
-      key: `category-${categoryId}`,
-      url: `${BASE_URL}/api/foods?categoryId=${categoryId}`,
-    }, MODE);
+  // Fixed 40/30/30 mix, deterministic per VU iteration, avoiding random workload drift.
+  const slot = exec.vu.iterationInScenario % 10;
+  if (slot < 4) {
+    get(`${BASE_URL}/api/foods`, 'all', 'all');
+  } else if (slot < 7) {
+    const index = Math.floor(exec.vu.iterationInScenario / 10) % CATEGORY_IDS.length;
+    const id = CATEGORY_IDS[index];
+    get(`${BASE_URL}/api/foods?categoryId=${id}`, 'category', `category-${id}`);
   } else {
-    const foodId = FOOD_IDS[Math.floor(Math.random() * FOOD_IDS.length)];
-    getTarget({
-      endpoint: 'food_detail',
-      key: `food-${foodId}`,
-      url: `${BASE_URL}/api/foods/${foodId}`,
-    }, MODE);
+    const index = Math.floor(exec.vu.iterationInScenario / 10) % FOOD_IDS.length;
+    const id = FOOD_IDS[index];
+    get(`${BASE_URL}/api/foods/${id}`, 'detail', `food-${id}`);
   }
 }

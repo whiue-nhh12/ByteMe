@@ -6,7 +6,6 @@ import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.EnableCaching;
 import org.springframework.cache.caffeine.CaffeineCacheManager;
 import org.springframework.cache.support.NoOpCacheManager;
-import org.springframework.cache.transaction.TransactionAwareCacheManagerProxy;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.Ordered;
@@ -30,9 +29,8 @@ public class FoodCacheConfiguration {
                 .maximumSize(1_000)
                 .expireAfterWrite(Duration.ofMinutes(5))
                 .recordStats());
-        // Apply writes/evictions after the surrounding DB transaction commits so
-        // a concurrent read cannot repopulate the cache from pre-commit state.
-        return new TransactionAwareCacheManagerProxy(manager);
+        // FoodService coordinates cache fills and post-commit invalidation under one lock.
+        return manager;
     }
 
     @Bean
