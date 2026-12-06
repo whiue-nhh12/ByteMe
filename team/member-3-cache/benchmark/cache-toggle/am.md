@@ -187,7 +187,7 @@ def run_k6(mode, label, rate=50, duration='5m', warmup_rate=25, warmup_duration=
     summary = f'/kaggle/working/{label}-summary.json'
     csv = f'/kaggle/working/{label}.csv'
     subprocess.run(['k6', 'run', '--summary-export', summary, '--out', f'csv={csv}',
-                    'test-benchmark-lanh/menu-cache-k6.js'], cwd=repo, env=env, check=True)
+                    'team/member-3-cache/benchmark/cache-toggle/menu-cache-k6.js'], cwd=repo, env=env, check=True)
     print('Saved:', summary, csv)
 ```
 

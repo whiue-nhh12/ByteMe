@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="620" viewBox="0 0 1120 620" role="img" aria-labelledby="title desc">
+  <title id="title">Độ trễ P95 của API đọc theo mốc benchmark</title>
+  <desc id="desc">Trung vị P95 từ ba lượt Kaggle cho base, db, db-cache lạnh và db-cache ấm; hai biểu đồ có thang dọc riêng.</desc>
+  <style>
+    text { font-family: Arial, Helvetica, sans-serif; fill: #20252b; }
+    .title { font-size: 23px; font-weight: 700; }
+    .subtitle { font-size: 13px; fill: #4b5560; }
+    .panel { font-size: 16px; font-weight: 700; }
+    .axis { font-size: 12px; fill: #454d55; }
+    .value { font-size: 12px; font-weight: 700; }
+    .tick { stroke: #d8dde2; stroke-width: 1; }
+    .axis-line { stroke: #626a72; stroke-width: 1; }
+    .base { fill: #687789; }
+    .db { fill: #4d7898; }
+    .cold { fill: #bd8650; }
+    .warm { fill: #54816b; }
+    .note { font-size: 12px; fill: #343b42; }
+    .muted { font-size: 11px; fill: #5d6670; }
+  </style>
+  <rect width="1120" height="620" fill="#ffffff"/>
+  <text x="40" y="42" class="title">Độ trễ P95 của API đọc · trung vị 3 lượt</text>
+  <text x="40" y="67" class="subtitle">Kaggle CPU · 4 vCPU · MySQL 8.4.13 · 6.000 món · 50 VU / pacing 100 ms · 02–05/12/2026</text>
+
+  <text x="70" y="112" class="panel">Danh sách món · GET /api/foods?categoryId=1</text>
+  <text x="635" y="112" class="panel">Chi tiết món · GET /api/foods/1</text>
+
+  <!-- Danh sách món, thang 0–160 ms -->
+  <line x1="100" y1="150" x2="540" y2="150" class="tick"/><text x="75" y="154" class="axis">160</text>
+  <line x1="100" y1="200" x2="540" y2="200" class="tick"/><text x="75" y="204" class="axis">120</text>
+  <line x1="100" y1="250" x2="540" y2="250" class="tick"/><text x="82" y="254" class="axis">80</text>
+  <line x1="100" y1="300" x2="540" y2="300" class="tick"/><text x="82" y="304" class="axis">40</text>
+  <line x1="100" y1="350" x2="540" y2="350" class="axis-line"/><text x="88" y="354" class="axis">0</text>
+  <text x="51" y="248" class="axis" transform="rotate(-90 51 248)">P95 (ms)</text>
+  <rect x="145" y="161.65" width="54" height="188.35" rx="2" class="base"/><text x="172" y="153" text-anchor="middle" class="value">150,68</text>
+  <rect x="240" y="193.63" width="54" height="156.37" rx="2" class="db"/><text x="267" y="185" text-anchor="middle" class="value">125,10</text>
+  <rect x="335" y="338.70" width="54" height="11.30" rx="2" class="cold"/><text x="362" y="329" text-anchor="middle" class="value">9,04</text>
+  <rect x="430" y="340.59" width="54" height="9.41" rx="2" class="warm"/><text x="457" y="331" text-anchor="middle" class="value">7,53</text>
+  <text x="172" y="374" text-anchor="middle" class="axis">Base</text>
+  <text x="267" y="374" text-anchor="middle" class="axis">DB</text>
+  <text x="362" y="374" text-anchor="middle" class="axis">Cache lạnh</text>
+  <text x="457" y="374" text-anchor="middle" class="axis">Cache ấm</text>
+
+  <!-- Chi tiết món, thang 0–8 ms -->
+  <line x1="665" y1="150" x2="1090" y2="150" class="tick"/><text x="640" y="154" class="axis">8</text>
+  <line x1="665" y1="200" x2="1090" y2="200" class="tick"/><text x="640" y="204" class="axis">6</text>
+  <line x1="665" y1="250" x2="1090" y2="250" class="tick"/><text x="640" y="254" class="axis">4</text>
+  <line x1="665" y1="300" x2="1090" y2="300" class="tick"/><text x="640" y="304" class="axis">2</text>
+  <line x1="665" y1="350" x2="1090" y2="350" class="axis-line"/><text x="648" y="354" class="axis">0</text>
+  <text x="616" y="248" class="axis" transform="rotate(-90 616 248)">P95 (ms)</text>
+  <rect x="700" y="192.50" width="54" height="157.50" rx="2" class="base"/><text x="727" y="184" text-anchor="middle" class="value">6,30</text>
+  <rect x="795" y="191.75" width="54" height="158.25" rx="2" class="db"/><text x="822" y="183" text-anchor="middle" class="value">6,33</text>
+  <rect x="890" y="226.50" width="54" height="123.50" rx="2" class="cold"/><text x="917" y="218" text-anchor="middle" class="value">4,94</text>
+  <rect x="985" y="241.25" width="54" height="108.75" rx="2" class="warm"/><text x="1012" y="233" text-anchor="middle" class="value">4,35</text>
+  <text x="727" y="374" text-anchor="middle" class="axis">Base</text>
+  <text x="822" y="374" text-anchor="middle" class="axis">DB</text>
+  <text x="917" y="374" text-anchor="middle" class="axis">Cache lạnh</text>
+  <text x="1012" y="374" text-anchor="middle" class="axis">Cache ấm</text>
+
+  <rect x="140" y="410" width="15" height="15" class="base"/><text x="162" y="422" class="axis">Base</text>
+  <rect x="225" y="410" width="15" height="15" class="db"/><text x="247" y="422" class="axis">DB</text>
+  <rect x="300" y="410" width="15" height="15" class="cold"/><text x="322" y="422" class="axis">DB-cache lạnh</text>
+  <rect x="440" y="410" width="15" height="15" class="warm"/><text x="462" y="422" class="axis">DB-cache ấm</text>
+
+  <line x1="40" y1="450" x2="1080" y2="450" stroke="#c9cfd5"/>
+  <text x="40" y="478" class="note">Mốc DB-cache được đo trên SHA 02635a5; source cache hiện tại đã thay đổi sau commit này.</text>
+  <text x="40" y="500" class="note">Tải đo: 50 VU / pacing 100 ms. Cặp nghiệm thu Base–source cuối ở RATE=30 chưa có.</text>
+  <text x="40" y="535" class="muted">Nguồn: kaggle/results/phase2/bao-cao-ket-qua.md · trung vị P95 của 3 lượt mỗi trạng thái.</text>
+  <text x="40" y="555" class="muted">Hai biểu đồ dùng thang dọc riêng: danh sách món 0–160 ms; chi tiết món 0–8 ms.</text>
+</svg>

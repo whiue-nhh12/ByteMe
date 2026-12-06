@@ -1,5 +1,10 @@
 # Báo cáo benchmark cache thực đơn
 
+Tải đo là `RATE=30` trên workload hỗn hợp. ZIP không ghi source SHA, MySQL version
+hoặc cấu hình Kaggle. Các mốc Kaggle `base`/`db`/`db-cache` ở
+`kaggle/results/phase2/bao-cao-ket-qua.md` là bộ đo riêng, dùng 50 VU/pacing
+100 ms.
+
 ## 1. Mục tiêu và phạm vi
 
 Báo cáo phân tích sáu lượt benchmark trong `benchmark-results.zip`: ba lượt cache bật (`cache-on`, backend `APP_CACHE_ENABLED=true`) và ba lượt cache tắt (`cache-off`, backend `APP_CACHE_ENABLED=false`). So sánh chính dùng các custom Trend metrics của k6 trong `phase=measure`: `menu_all_duration`, `menu_category_duration`, `food_detail_duration`.
@@ -23,7 +28,7 @@ Tất cả sáu lượt đạt các điều kiện kiểm tra trong script:
 - Summary ghi `dropped_iterations=0` ở cả warmup và measure.
 - Backend khởi động thành công trong cả sáu log; không thấy ERROR hoặc Exception. Năm log có dòng shutdown hoàn tất; `server-uncached-r3.log` kết thúc trước dòng shutdown, nhưng không có ERROR/Exception trong log.
 
-Theo xác nhận của bạn, `RATE=30` được chọn vì chạy ở 50 RPS khiến CPU Kaggle mất kiểm soát. Dữ liệu CSV phù hợp với cấu hình đó: measure có 9.000 hoặc 9.001 iterations trong 300 giây (xấp xỉ 30 iterations/giây); warmup có 1.500 hoặc 1.501 iterations trong 60 giây (xấp xỉ 25 iterations/giây). Không có dropped iteration, nên tải 30 RPS đã được duy trì trong các lượt đo.
+CSV ghi nhận 9.000–9.001 iterations trong 300 giây đo (khoảng 30 request/giây) và 1.500–1.501 iterations trong 60 giây warm-up (khoảng 25 request/giây). Không có dropped iteration.
 
 Mỗi summary có thêm 20 HTTP requests ở `setup` (health và preflight), ngoài các request warmup/measure trong bảng dưới.
 
@@ -116,7 +121,7 @@ Kết quả phù hợp với tác động của Caffeine trên các cache key đ
 ## 9. Metadata còn thiếu và khả năng tái lập
 
 - Backend logs cho thấy các lần start từ 2026-12-06 08:34 UTC đến 09:08 UTC, Java process khởi động thành công. Ba cặp lượt được chạy theo thứ tự bật/tắt, tắt/bật, bật/tắt như kế hoạch.
-- ZIP không ghi SHA commit, phiên bản MySQL, số bản ghi đã nạp, phiên bản k6 hoặc cấu hình Kaggle. Bạn xác nhận `RATE=30`; giá trị này cũng phù hợp với số iterations đo được. Các metadata môi trường còn lại không thể xác minh chỉ từ ZIP.
+- ZIP không ghi SHA commit, phiên bản MySQL, số bản ghi đã nạp, phiên bản k6 hoặc cấu hình Kaggle. CSV ghi nhận khoảng 30 request/giây trong phase đo.
 - Các CSV là nguồn đầy đủ ở mức từng observation. Summary JSON chứa metric tổng hợp; các thống kê toàn-run trong summary gộp setup, warmup và measure nên không dùng thay cho các bảng phase-specific ở trên.
 - Các max latency lớn hơn nhiều so với median ở một số lượt, nhất là toàn menu khi cache tắt; các giá trị max được giữ trong bảng để thể hiện tail latency, không bị loại bỏ.
 

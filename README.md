@@ -144,7 +144,7 @@ bật. Cache có thể tắt khi benchmark bằng `APP_CACHE_ENABLED=false` (m�
 Tạo/sửa/ẩn món và các thay đổi tồn kho khi checkout/hủy đơn xóa cache thực đơn;
 checkout vẫn đọc và cập nhật dữ liệu giao dịch trong MySQL, không dùng cache làm
 nguồn quyết định giá, trạng thái hay tồn kho. Chi tiết key, invalidation và test
-được ghi tại [docs/phase2/menu-cache.md](docs/phase2/menu-cache.md).
+được ghi tại [team/member-3-cache/docs/menu-cache.md](team/member-3-cache/docs/menu-cache.md).
 
 ---
 
@@ -209,7 +209,7 @@ Client không gửi danh sách món hay đơn giá; hệ thống tự đọc t�
   ```
 
 - **Đo tải & Báo cáo bảo mật:**
-  - Kịch bản k6 trên Kaggle CPU: [kaggle/results/phase1-baseline/README.md](kaggle/results/phase1-baseline/README.md).
+  - Kịch bản k6 trên Kaggle CPU: [team/member-1-db/results/phase1-baseline/README.md](team/member-1-db/results/phase1-baseline/README.md).
   - Đánh giá OWASP ZAP & kiểm tra phân quyền BOLA: [docs/security-report.md](docs/security-report.md).
 
 ---

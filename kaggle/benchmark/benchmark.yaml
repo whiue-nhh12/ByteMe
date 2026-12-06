@@ -113,4 +113,4 @@ artifacts:
     - host-mpstat.txt
     - host-vmstat.txt
     - environment.txt
-  explain_directory: kaggle/results/phase2/explain/<milestone>/
+  explain_directory: team/member-1-db/results/phase2/explain/<milestone>/

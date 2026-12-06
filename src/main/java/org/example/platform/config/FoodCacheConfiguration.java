@@ -14,7 +14,6 @@ import java.time.Duration;
 import java.util.List;
 
 @Configuration
-// Check the cache before opening the read-only transaction on cache hits.
 @EnableCaching(order = Ordered.HIGHEST_PRECEDENCE)
 public class FoodCacheConfiguration {
     public static final String FOOD_LIST_CACHE = "active-foods";

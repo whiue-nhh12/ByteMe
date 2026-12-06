@@ -16,19 +16,19 @@ Tham chiếu phân tích gốc: [`phan-tich-loi-db-va-explain.md`](phan-tich-loi
 
 | Nhóm tối ưu DB | Tệp | Mục đích thay đổi |
 |---|---|---|
-| `foods` + `orders` | [`src/main/resources/db/schema.sql`](../src/main/resources/db/schema.sql) | Thêm 3 composite index: `idx_foods_category_status`, `idx_orders_user_created_id`, `idx_orders_status_created_id`. |
-| `foods` (A3, A4) | [`src/main/java/org/example/repository/FoodRepository.java`](../src/main/java/org/example/repository/FoodRepository.java) | Chuyển truy vấn đọc sang JPQL DTO Projection (`select new org.example.dto.FoodDto(...)`) và tách catch-all `(:categoryId is null or ...)`. |
-| `foods` (A1, A4) | [`src/main/java/org/example/service/FoodService.java`](../src/main/java/org/example/service/FoodService.java) | Bỏ query thừa `categoryRepository.existsById` trên happy path; dùng DTO Projection cho mọi truy vấn đọc. Giữ nguyên `reserveStock`/`releaseStock` như `base`. |
-| `orders` (B1, B2, B3) | [`src/main/java/org/example/repository/OrderRepository.java`](../src/main/java/org/example/repository/OrderRepository.java) | Cài đặt 2-step fetch (`findIds...` + `findAllWithItemsByIdIn`) triệt tiêu N+1, thêm `findByIdWithItems`, tách query để dùng covering index và bỏ `status IN (6 values)`. |
-| `orders` (B1, B3, B4) | [`src/main/java/org/example/service/OrderService.java`](../src/main/java/org/example/service/OrderService.java) | Bỏ `List.of(OrderStatus.values())` thừa, bỏ `countMatching` khi trang chưa đầy, dùng `findByIdWithItems`. Giữ nguyên luồng `create` (checkout) như `base`. |
-| Kiểm thử | [`src/test/java/org/example/FoodServiceTest.java`](../src/test/java/org/example/FoodServiceTest.java) | Cập nhật mock cho DTO Projection và thêm test xác minh bỏ qua `existsById` khi danh mục có món. |
-| Kiểm thử | [`src/test/java/org/example/OrderServiceTest.java`](../src/test/java/org/example/OrderServiceTest.java) | Cập nhật mock `findByIdWithItems` và kiểm tra bỏ qua `countMatching` ở trang chưa đầy. |
+| `foods` + `orders` | [`src/main/resources/db/schema.sql`](../../../src/main/resources/db/schema.sql) | Thêm 3 composite index: `idx_foods_category_status`, `idx_orders_user_created_id`, `idx_orders_status_created_id`. |
+| `foods` (A3, A4) | [`src/main/java/org/example/repository/FoodRepository.java`](../../../src/main/java/org/example/repository/FoodRepository.java) | Chuyển truy vấn đọc sang JPQL DTO Projection (`select new org.example.dto.FoodDto(...)`) và tách catch-all `(:categoryId is null or ...)`. |
+| `foods` (A1, A4) | [`src/main/java/org/example/service/FoodService.java`](../../../src/main/java/org/example/service/FoodService.java) | Bỏ query thừa `categoryRepository.existsById` trên happy path; dùng DTO Projection cho mọi truy vấn đọc. Giữ nguyên `reserveStock`/`releaseStock` như `base`. |
+| `orders` (B1, B2, B3) | [`src/main/java/org/example/repository/OrderRepository.java`](../../../src/main/java/org/example/repository/OrderRepository.java) | Cài đặt 2-step fetch (`findIds...` + `findAllWithItemsByIdIn`) triệt tiêu N+1, thêm `findByIdWithItems`, tách query để dùng covering index và bỏ `status IN (6 values)`. |
+| `orders` (B1, B3, B4) | [`src/main/java/org/example/service/OrderService.java`](../../../src/main/java/org/example/service/OrderService.java) | Bỏ `List.of(OrderStatus.values())` thừa, bỏ `countMatching` khi trang chưa đầy, dùng `findByIdWithItems`. Giữ nguyên luồng `create` (checkout) như `base`. |
+| Kiểm thử | [`src/test/java/org/example/FoodServiceTest.java`](../../../src/test/java/org/example/FoodServiceTest.java) | Cập nhật mock cho DTO Projection và thêm test xác minh bỏ qua `existsById` khi danh mục có món. |
+| Kiểm thử | [`src/test/java/org/example/OrderServiceTest.java`](../../../src/test/java/org/example/OrderServiceTest.java) | Cập nhật mock `findByIdWithItems` và kiểm tra bỏ qua `countMatching` ở trang chưa đầy. |
 
 ---
 
 ## Chi tiết từng sửa đổi (Trước sửa vs. Sau sửa)
 
-### 1. [`src/main/resources/db/schema.sql`](../src/main/resources/db/schema.sql)
+### 1. [`src/main/resources/db/schema.sql`](../../../src/main/resources/db/schema.sql)
 
 #### 1.1. Bảng `foods` — Thêm `idx_foods_category_status (category_id, status)` (A2)
 * **Lý do:** Index cũ `fk_foods_category(category_id)` buộc MySQL đọc 1.001 dòng (gồm cả 100 dòng `INACTIVE`) về `PRIMARY` rồi mới lọc `status`. Composite index `(category_id, status)` (InnoDB tự gắn PK `id` ở cuối → `(category_id, status, id)`) vừa lọc đúng nhánh `ACTIVE`, vừa giữ thứ tự `ORDER BY id ASC`, vừa thay thế luôn index khóa ngoại `fk_foods_category`.
@@ -71,7 +71,7 @@ Tham chiếu phân tích gốc: [`phan-tich-loi-db-va-explain.md`](phan-tich-loi
 
 ---
 
-### 2. [`src/main/java/org/example/repository/FoodRepository.java`](../src/main/java/org/example/repository/FoodRepository.java)
+### 2. [`src/main/java/org/example/repository/FoodRepository.java`](../../../src/main/java/org/example/repository/FoodRepository.java)
 
 * **Lý do (A3, A4):** Chuyển từ trả `List<Food>` (Entity hydration + PersistenceContext tracking cho 901 dòng/request) sang JPQL Constructor DTO Projection (`select new org.example.dto.FoodDto(...)`) và tách catch-all `(:categoryId is null or ...)`.
 
@@ -191,7 +191,7 @@ public interface FoodRepository extends JpaRepository<Food, Long> {
 
 ---
 
-### 3. [`src/main/java/org/example/service/FoodService.java`](../src/main/java/org/example/service/FoodService.java)
+### 3. [`src/main/java/org/example/service/FoodService.java`](../../../src/main/java/org/example/service/FoodService.java)
 
 * **Lý do (A1, A4):** Bỏ `requireCategory(categoryId)` trước truy vấn `foods`; chỉ kiểm tra danh mục khi danh sách kết quả rỗng (cắt 50% số SQL query/request trên `GET /api/foods?categoryId=1`), và đọc thẳng DTO ở `getActiveFoods`, `getFoodById`, `searchFoods`, `getAvailableFood`, `findByIds` (kèm short-circuit khi `ids` rỗng).
 * **Ghi chú:** Các hàm `createFood`, `updateFood`, `deleteFood`, `reserveStock`, `releaseStock` **giữ nguyên 100% như bản `base`**.
@@ -294,7 +294,7 @@ public interface FoodRepository extends JpaRepository<Food, Long> {
 
 ---
 
-### 4. [`src/main/java/org/example/repository/OrderRepository.java`](../src/main/java/org/example/repository/OrderRepository.java)
+### 4. [`src/main/java/org/example/repository/OrderRepository.java`](../../../src/main/java/org/example/repository/OrderRepository.java)
 
 * **Lý do (B1, B2, B3):**
   * Thay truy vấn `select o from Order o ...` (gây N+1 từ 22–102 SQL/trang) bằng **2-step fetch** đóng gói gọn trong `findPage`:
@@ -472,7 +472,7 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
 
 ---
 
-### 5. [`src/main/java/org/example/service/OrderService.java`](../src/main/java/org/example/service/OrderService.java)
+### 5. [`src/main/java/org/example/service/OrderService.java`](../../../src/main/java/org/example/service/OrderService.java)
 
 * **Lý do (B1, B3, B4):**
   * Truyền `statuses = null` thay vì `List.of(OrderStatus.values())` khi customer không lọc `status`.
@@ -528,11 +528,11 @@ và trong `get`, `cancel`, `updateStatus`:
 
 ### 6. Cập nhật Unit Test
 
-1. **[`FoodServiceTest.java`](../src/test/java/org/example/FoodServiceTest.java):**
+1. **[`FoodServiceTest.java`](../../../src/test/java/org/example/FoodServiceTest.java):**
    * Chuyển mock truy vấn đọc sang `findActiveDtosByCategoryId`, `findActiveDtoById`, `findDtoById`, `findDtosByIds`, `searchAllActiveDtos`.
    * Thêm test `activeFoodsByCategorySkipsCategoryLookupWhenFoodsExist()` xác minh `categories.existsById` không bị gọi khi danh mục có món.
    * Giữ nguyên test `reserveStockChecksAndDecrements`, `checkoutErrorsNameTheFood`, `releaseStockRestoresEvenForInactiveFood` như bản `base`.
-2. **[`OrderServiceTest.java`](../src/test/java/org/example/OrderServiceTest.java):**
+2. **[`OrderServiceTest.java`](../../../src/test/java/org/example/OrderServiceTest.java):**
    * Cập nhật `customerListIsAlwaysScopedAndEmployeeDefaultsToActiveOrders()` kiểm tra truyền `statuses = null`, gọi `countMatching` khi trang đầy (`size = 1`) và bỏ qua `countMatching` khi trang chưa đầy (`size = 20`).
    * Đổi mock `orders.findById(1001L)` sang `orders.findByIdWithItems(1001L)`.
    * Giữ nguyên `checkoutUsesServerPricesInCartOrderAndClearsCartLast` như bản `base`.

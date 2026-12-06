@@ -6,24 +6,25 @@
 
 1. Mục tiêu, Phạm vi và Gắn kết Thuộc tính Chất lượng
 
-Pha 2 cải tiến hệ thống ByteMe (Java 21, Spring Boot 3.5.16, MySQL 8.x, kiến trúc phân tầng kiểm tra bằng ArchUnit) dựa trên hai lỗ hổng đã được ghi nhận ở Pha 1 (docs/architecture-single-restaurant.md, docs/database-design.md, kaggle/results/phase1-baseline/).
+Pha 2 cải tiến hệ thống ByteMe (Java 21, Spring Boot 3.5.16, MySQL 8.x, kiến trúc phân tầng kiểm tra bằng ArchUnit) dựa trên hai lỗ hổng đã được ghi nhận ở Pha 1 (docs/architecture-single-restaurant.md, docs/database-design.md, team/member-1-db/results/phase1-baseline/).
 
 ## Cập nhật công nghệ và trạng thái thực tế — 06/12/2026
 
 ### Công nghệ thống nhất theo dự án đã triển khai
 
 - Ngôn ngữ/phiên bản biên dịch: Java 21; môi trường kiểm chứng hiện có dùng OpenJDK 21.0.13.1. Maven Wrapper 3.3.4 gọi Apache Maven 3.9.11; Maven Compiler Plugin 3.14.1; Spring Boot 3.5.16. Không nâng phiên bản chỉ để đồng nhất tài liệu nếu không có vấn đề tương thích.
-- Cơ sở dữ liệu thống nhất ở mức tương thích MySQL 8.x. Môi trường Docker local và Testcontainers đã kiểm chứng là MySQL 8.4.13; benchmark checkout Kaggle ngày 02/12/2026 dùng MySQL 8.0.46. Đây là hai môi trường khác phiên bản minor; phải ghi đúng phiên bản trong từng báo cáo và không gộp kết quả của chúng thành một phép so sánh cùng môi trường. Phiên bản MySQL của benchmark cache trong `test-benchmark-lanh/benchmark-analysis.md` chưa được lưu, cần bổ sung nếu còn truy xuất được.
-- Máy Kaggle đã ghi nhận cho baseline/checkout: CPU, 4 vCPU, xấp xỉ 31 GiB RAM. Benchmark cache dùng tải `RATE=30` theo lựa chọn vận hành của nhóm; không dùng cấu hình 50 vì CPU Kaggle mất ổn định. Các thông số chưa có trong artifact phải ghi là chưa xác minh, không suy diễn từ cấu hình benchmark khác.
+- Cơ sở dữ liệu thống nhất ở mức tương thích MySQL 8.x. Môi trường Docker local, Testcontainers và ba mốc Kaggle `base`/`db`/`db-cache` trong `kaggle/results/phase2/bao-cao-ket-qua.md` ghi MySQL 8.4.13. Benchmark checkout A/B ngày 02/12/2026 dùng MySQL 8.0.46. Benchmark cache bật/tắt trong `team/member-3-cache/benchmark/cache-toggle/benchmark-analysis.md` không lưu phiên bản MySQL; không gán phiên bản của benchmark Kaggle khác cho artifact này.
+- Máy Kaggle của ba mốc `base`/`db`/`db-cache`: CPU, 4 vCPU, khoảng 31.34–31.39 GiB RAM. Các lượt này dùng 50 VU và pacing 100 ms. Benchmark cache bật/tắt riêng dùng `RATE=30` theo hồ sơ; phần metadata môi trường của artifact đó chưa đủ để xác minh Kaggle, CPU/RAM hay commit. Không gộp hai bộ benchmark thành cùng workload.
 - Cache: Caffeine in-process trên một backend instance. Kiểm thử hồi quy dùng Maven Wrapper và MySQL 8.4.13 qua Testcontainers.
 
 ### Tiến độ có bằng chứng tại thời điểm cập nhật
 
 - **Đã triển khai:** tối ưu truy vấn/schema DB, cache thực đơn, kiểm soát checkout/hủy đơn và Idempotency-Key; các ca chính trong ma trận có integration test. Trên commit `8700760ec17deabfc4a62fbe5c2848ea4488edde`, `./mvnw test` chạy ngày 06/12/2026 đạt 125 test, 0 failure, 0 error, 0 skipped. Docker Compose local chạy với MySQL 8.4.13 và `/actuator/health` trả `UP`.
-- **Đã có benchmark nhưng phạm vi giới hạn:** cache có 3 lượt bật và 3 lượt tắt ở tải 30; báo cáo phân tích latency phase đo, không có HTTP lỗi/dropped iteration và ghi nhận p95 giảm lần lượt 71,7% (toàn menu), 61,2% (danh mục), 28,3% (chi tiết). Artifact chưa khóa commit, thiếu phiên bản MySQL/Kaggle và CPU/RAM; chưa có số đo cache lạnh riêng hoặc hit ratio/CPU/RAM.
+- **Benchmark cache bật/tắt:** 3 lượt mỗi cấu hình ở `RATE=30`, workload gồm 40% toàn menu, 30% danh mục và 30% chi tiết. Sáu lượt không có HTTP lỗi hoặc dropped iteration; median P95 giảm lần lượt 71,7%, 61,2% và 28,3%. ZIP có raw observations nhưng không ghi commit, MySQL, Kaggle hay CPU/RAM.
+- **Benchmark Kaggle `base`/`db`/`db-cache`:** 3 lượt cho mỗi endpoint, 50 VU/pacing 100 ms, MySQL 8.4.13; riêng `db-cache` có 3 lượt cache lạnh và 3 lượt cache ấm. Mốc này chạy trên SHA `02635a5`; cơ chế cache-fill/invalidation đã thay đổi trong source hiện tại. Đây không phải benchmark source cuối hoặc benchmark `RATE=30`.
 - **Checkout A/B:** có 3 lượt lặp cho từng cấu hình giỏ 1 món và 2 món trên commit `abfc0d9`, MySQL 8.0.46. Nhánh bật kiểm soát đạt các invariant correctness trong báo cáo; còn ghi nhận deadlock hiếm ở thao tác thêm món vào giỏ khi tranh chấp với checkout.
-- **Còn thiếu theo phạm vi nghiệm thu rút gọn:** chưa có cặp benchmark đọc Base–bản cuối cùng workload/môi trường để dùng làm kết luận tổng thể. Không còn yêu cầu hoàn tất riêng mốc `DB`, EXPLAIN sau tối ưu hay đủ bốn mốc để thuyết trình; các kết quả này chỉ là phần mở rộng.
-- Tài liệu `kaggle/results/phase2/bao-cao-ket-qua.md` và `docs/phase2/menu-cache.md` còn trạng thái cũ (“chưa đo”) và cần đồng bộ với benchmark cache mới, đồng thời giữ rõ metadata còn thiếu nêu trên.
+- **Còn thiếu theo phạm vi nghiệm thu rút gọn:** benchmark Base–source cuối trên cùng workload/môi trường ở `RATE=30`, tối thiểu ba lượt mỗi bên, kèm raw data và metadata đầy đủ. Benchmark riêng mốc DB, EXPLAIN sau tối ưu và cache lạnh/ấm đã có nhưng là phần bổ sung; không thay cho cặp bắt buộc này.
+- `kaggle/results/phase2/bao-cao-ket-qua.md`, `team/member-3-cache/docs/menu-cache.md` và `kaggle/results/phase2/raw/README.md` ghi riêng từng bộ benchmark và metadata. Raw archive Kaggle được báo cáo ở `D:\Download1\...`; repository chưa có raw hoặc đường dẫn chia sẻ chung.
 
 Các trạng thái trên là ảnh chụp tiến độ, không thay đổi tiêu chí kỹ thuật bên dưới. Một hạng mục chỉ được đánh dấu hoàn tất khi có bằng chứng gắn với đúng mã nguồn/môi trường và đáp ứng tiêu chí của hạng mục.
 
@@ -189,7 +190,7 @@ Thành viên 3 — Caffeine Cache, Bộ kiểm thử Tích hợp/Tranh chấp & 
 
 Tuần 1 — Khảo sát, Chốt Thiết kế & Đo Baseline Đọc
 
-•  Thành viên 1: Khóa commit base, cấu hình Kaggle, tạo script dữ liệu benchmark lớn; chạy tối thiểu 3 lượt baseline đọc trên workload mới; xuất EXPLAIN các truy vấn thực đơn/đơn hàng. Ghi rõ kết quả hiện có: baseline Kaggle đã có 3 lượt; mốc DB và EXPLAIN sau tối ưu chưa có trong báo cáo tổng hợp.
+•  Thành viên 1: Khóa commit base, cấu hình Kaggle, tạo script dữ liệu benchmark lớn; chạy tối thiểu 3 lượt baseline đọc trên workload mới; xuất EXPLAIN các truy vấn thực đơn/đơn hàng. Cập nhật tiến độ: đã có benchmark `base`/`db`/`db-cache` và EXPLAIN trước/sau; còn thiếu cặp Base–source cuối ở `RATE=30` theo phạm vi nghiệm thu rút gọn.
 
 •  Thành viên 2: Lần theo luồng checkout/hủy đơn hiện tại; thiết kế chi tiết SQL atomic update, khóa giỏ, bảng idempotency, mã lỗi HTTP và quy tắc chuyển trạng thái.
 
@@ -217,7 +218,7 @@ Tuần 3 — Benchmark Tổng thể trên Kaggle, Kiểm chứng & Báo cáo (l�
 
 ◦  Mốc 2: DB (chỉ tối ưu truy vấn/index)
 
-◦  Mốc 3: DB + Cache (ghi riêng cache lạnh và cache ấm). Đã có báo cáo 3 lượt cache bật/tắt ở RATE=30, nhưng chưa có cold-cache riêng và chưa đủ metadata để coi là hoàn tất mục này.
+◦  Mốc 3: DB + Cache. Benchmark bật/tắt ở `RATE=30` chưa có commit/MySQL metadata và không tách cache lạnh. Benchmark Kaggle `db-cache` có cache lạnh/ấm, dùng 50 VU/pacing 100 ms, MySQL 8.4.13 và SHA `02635a5`; source cache hiện tại đã đổi sau SHA này. Cặp Base–source cuối ở `RATE=30` vẫn là đầu ra bắt buộc.
 
 ◦  Mốc 4: DB + Cache + Concurrency Control (kiểm chứng không làm suy giảm hiệu năng đọc)
 

@@ -2,7 +2,15 @@
 
 ## Trạng thái
 
-**Đã hoàn thành đo 3 mốc trên Kaggle: `base` (2026-12-02 UTC), `db` (2026-12-03 UTC) và `db-cache` (2026-12-05 UTC).** Mốc cuối `db-cache-concurrency` chưa đo (các ô “chưa đo” không phải số 0).
+**Đã đo ba mốc Kaggle:** `base` (2026-12-02 UTC), `db` (2026-12-03 UTC) và
+`db-cache` (2026-12-05 UTC). `db-cache-concurrency` chưa đo.
+
+Ba mốc dùng 50 VU/pacing 100 ms. `db-cache` chạy trên SHA
+`02635a579fb852c894929751167ef0cc393d171d`; source cache hiện tại đã thay đổi sau
+SHA này. Benchmark cache bật/tắt `RATE=30` là phép đo riêng.
+
+Raw archive hiện được liệt kê ở đường dẫn cục bộ trong bảng bên dưới; repository
+chưa có các file raw hoặc đường dẫn chia sẻ chung.
 
 ## Khóa baseline
 
@@ -23,7 +31,7 @@
 | Raw archive (`db`) | `byteme-base-r1-benchmark-results (2).tar.gz` (lưu cục bộ tại `D:\Download1\byteme-base-r1-benchmark-results (2)\results\`; lưu ý 3 lượt checkout của `db` nằm dưới `results/base/base-checkout-r1-r1..r3/` do `MILESTONE` trong Cell 4/5 giữ nhãn `'base'`, đã xác minh qua `application_commit=f45d5b7...` và `schema.sql` `5fffcfd9...`) |
 | Raw archive (`db-cache`) | `byteme-db-cache-r1-benchmark-results` (lưu cục bộ tại `D:\Download1\byteme-db-cache-r1-benchmark-results\results\`) |
 
-## Bảng kết quả đọc — điền từ summary/raw sau khi chạy
+## Kết quả benchmark đọc theo lượt
 
 Mỗi hàng là một lượt 5 phút (`50 VU`, `0.1s` pacing, `2m` warm-up, `2m` cooldown). Với mốc `db-cache`, lượt `cold` khởi động lại JVM rồi để idle 2 phút (MySQL giữ nguyên chạy), còn lượt `warm` chạy workload làm nóng cache 2 phút trước khi đo. CPU tiến trình từ `pidstat` (trên thang 4 vCPU = tối đa 400%), CPU máy từ `mpstat` (0–100%), RAM RSS từ `pidstat` và RAM dùng toàn máy từ `vmstat` (avg/peak).
 
@@ -73,11 +81,16 @@ Mỗi hàng là một lượt 5 phút (`50 VU`, `0.1s` pacing, `2m` warm-up, `2m
 | db-cache-concurrency | lạnh | GET /api/foods/1 | 3 | chưa đo | chưa đo | chưa đo | chưa đo | `raw/db-cache-concurrency/cold/` |
 | db-cache-concurrency | ấm | GET /api/foods/1 | 3 | chưa đo | chưa đo | chưa đo | chưa đo | `raw/db-cache-concurrency/warm/` |
 
-Ghi mỗi lượt vào [`run-summary-template.csv`](run-summary-template.csv), sau đó báo cáo median của ba lượt ở bảng tổng hợp. Không chỉ lưu giá trị gộp vì cần phát hiện độ dao động giữa các lượt.
+[`run-summary-template.csv`](run-summary-template.csv) lưu số liệu từng lượt; các bảng so sánh dùng median của ba lượt.
 
 ## Bảng so sánh các phiên bản (`base` → `db` → `db-cache` → `db-cache-concurrency`)
 
 Các số liệu dưới đây dùng **median của 3 lượt** trên cùng cấu hình máy Kaggle (`4 vCPU`, `31.35 GiB RAM`, `50 VU`, `0.1s` pacing) và tập dữ liệu `6.000` món.
+
+![P95 latency theo endpoint và trạng thái cache](read-p95-comparison.svg)
+
+Biểu đồ dùng hai trục dọc riêng cho danh sách món và chi tiết món. Kết quả
+`db-cache` là của SHA `02635a5`, không phải source cuối; xem giới hạn ở đầu báo cáo.
 
 ### 1. API đọc danh sách món (`GET /api/foods?categoryId=1`, ~901 món/response)
 
@@ -111,7 +124,7 @@ Các số liệu dưới đây dùng **median của 3 lượt** trên cùng cấ
 
 ## Tham khảo từ baseline cũ trong repo (không thay cho kết quả mới)
 
-`kaggle/results/phase1-baseline/k6-summary.txt` ghi một workload **hỗn hợp** cũ: 500 VU tối đa, gọi menu/search/cart/login. Summary có 18.029 request, khoảng 99,48 RPS, median 1,15 s, p95 8,55 s, p99 10,02 s và HTTP failure 0%. CPU/RAM không được lưu; CSV thô không có trong repo. Báo cáo cũ ghi commit `ed8be73`, không phải commit nền hiện tại. Vì endpoint, commit, schema và workload khác nhau, các số này chỉ là bối cảnh.
+`team/member-1-db/results/phase1-baseline/k6-summary.txt` ghi một workload **hỗn hợp** cũ: 500 VU tối đa, gọi menu/search/cart/login. Summary có 18.029 request, khoảng 99,48 RPS, median 1,15 s, p95 8,55 s, p99 10,02 s và HTTP failure 0%. CPU/RAM không được lưu; CSV thô không có trong repo. Báo cáo cũ ghi commit `ed8be73`, không phải commit nền hiện tại. Vì endpoint, commit, schema và workload khác nhau, các số này chỉ là bối cảnh.
 
 ## EXPLAIN và thay đổi DB
 
@@ -126,19 +139,19 @@ Các số liệu dưới đây dùng **median của 3 lượt** trên cùng cấ
 
 | Mốc | Query | Access/type | Rows ước tính / thực tế | Index dùng | Extra | Bằng chứng |
 |---|---|---|---:|---|---|---|
-| base | Foods list không category (`6.000` món) | `index` (quét toàn bộ PK) | `5.898` ước tính / `6.000` đọc, `5.399` trả | `PRIMARY(id)` | Không filesort; lọc `status = 'ACTIVE'` sau khi đọc (`cost=614`) | [`explain-foods.txt`](explain/base/explain-foods.txt) |
-| base | Foods list `categoryId=1` | `ref` | `1.001` đọc, `901` trả | `fk_foods_category(category_id)` | Không filesort; đọc cả `INACTIVE` rồi mới lọc `status` (`actual time ~3.3ms`) | [`explain-foods.txt`](explain/base/explain-foods.txt) |
-| base | Food detail `id=1` | `const` | `1` / `1` | `PRIMARY(id)` | Tra cứu 1 dòng theo PK (`actual time ~0.00017ms`) | [`explain-foods.txt`](explain/base/explain-foods.txt) |
-| base | Foods search `categoryId=1, q='pho'` | `ref` | `1.001` ước tính | `fk_foods_category(category_id)` | Không filesort; `LOWER(...) LIKE '%pho%'` lọc tuần tự sau lookup | [`explain-foods.txt`](explain/base/explain-foods.txt) |
-| base | Orders list (employee queue, `8` dòng seed) | `ALL` (table scan) | `8` đọc, `5` trả | Không có | `using_filesort=true` (`ORDER BY created_at DESC, id DESC`); `sort_cost=4.00/5.05` | [`explain-orders.txt`](explain/base/explain-orders.txt) |
-| base | Orders list (customer `user_id=4`, `8` dòng seed) | `ref` | `3` / `3` | `fk_orders_user(user_id)` | `using_filesort=true` (`ORDER BY created_at DESC, id DESC`) | [`explain-orders.txt`](explain/base/explain-orders.txt) |
-| db | Foods list không category (`6.000` món) | `index` (quét toàn bộ PK) | `5.895` ước tính / `6.000` đọc, `5.399` trả | `PRIMARY(id)` | Giữ nguyên PK scan theo `ORDER BY id` (`actual time ~8.92ms`) | [`explain-foods.txt`](explain/db/explain-foods.txt) |
-| db | Foods list `categoryId=1` | `ref` | **`901` đọc, `901` trả (`filtered=100%`)** | **`idx_foods_category_status(category_id, status)`** | **Không đọc thừa 100 dòng `INACTIVE`**; không filesort (`actual time ~3.17ms`) | [`explain-foods.txt`](explain/db/explain-foods.txt) |
-| db | Food detail `id=1` | `const` | `1` / `1` | `PRIMARY(id)` | Tra cứu 1 dòng theo PK (`actual time ~0.00014ms`) | [`explain-foods.txt`](explain/db/explain-foods.txt) |
-| db | Foods search `categoryId=1, q='pho'` | `ref` | `901` ước tính (`filtered=100%`) | `idx_foods_category_status(category_id, status)` | Đã thu hẹp đúng tập `ACTIVE`; vẫn lọc chuỗi `%pho%` trên 901 dòng | [`explain-foods.txt`](explain/db/explain-foods.txt) |
-| db | Orders list (employee queue, `8` dòng seed) | **`range`** (hết `ALL`) | `5` đọc, `5` trả | **`idx_orders_status_created_id`** | Đã tránh full table scan; còn `using_filesort=true` do `status IN (...)` | [`explain-orders.txt`](explain/db/explain-orders.txt) |
-| db | Orders list (customer `user_id=4`, `8` dòng seed) | `ref` | `3` / `3` | **`idx_orders_user_created_id`** | **Hết filesort (`using_filesort=false`)**, đọc theo thứ tự `created_at DESC, id DESC` | [`explain-orders.txt`](explain/db/explain-orders.txt) |
-| db-cache | Cùng bộ truy vấn khi cache miss | Giữ nguyên plan mốc `db` | `901/901` (`categoryId=1`), `1/1` (`id=1`) | `idx_foods_category_status` / `PRIMARY` | Không thay đổi index/query ở tầng DB; cache hit bỏ qua hoàn toàn truy vấn MySQL | [`explain-foods.txt`](explain/db-cache/explain-foods.txt), [`explain-orders.txt`](explain/db-cache/explain-orders.txt) |
+| base | Foods list không category (`6.000` món) | `index` (quét toàn bộ PK) | `5.898` ước tính / `6.000` đọc, `5.399` trả | `PRIMARY(id)` | Không filesort; lọc `status = 'ACTIVE'` sau khi đọc (`cost=614`) | [`explain-foods.txt`](../../../team/member-1-db/results/phase2/explain/base/explain-foods.txt) |
+| base | Foods list `categoryId=1` | `ref` | `1.001` đọc, `901` trả | `fk_foods_category(category_id)` | Không filesort; đọc cả `INACTIVE` rồi mới lọc `status` (`actual time ~3.3ms`) | [`explain-foods.txt`](../../../team/member-1-db/results/phase2/explain/base/explain-foods.txt) |
+| base | Food detail `id=1` | `const` | `1` / `1` | `PRIMARY(id)` | Tra cứu 1 dòng theo PK (`actual time ~0.00017ms`) | [`explain-foods.txt`](../../../team/member-1-db/results/phase2/explain/base/explain-foods.txt) |
+| base | Foods search `categoryId=1, q='pho'` | `ref` | `1.001` ước tính | `fk_foods_category(category_id)` | Không filesort; `LOWER(...) LIKE '%pho%'` lọc tuần tự sau lookup | [`explain-foods.txt`](../../../team/member-1-db/results/phase2/explain/base/explain-foods.txt) |
+| base | Orders list (employee queue, `8` dòng seed) | `ALL` (table scan) | `8` đọc, `5` trả | Không có | `using_filesort=true` (`ORDER BY created_at DESC, id DESC`); `sort_cost=4.00/5.05` | [`explain-orders.txt`](../../../team/member-1-db/results/phase2/explain/base/explain-orders.txt) |
+| base | Orders list (customer `user_id=4`, `8` dòng seed) | `ref` | `3` / `3` | `fk_orders_user(user_id)` | `using_filesort=true` (`ORDER BY created_at DESC, id DESC`) | [`explain-orders.txt`](../../../team/member-1-db/results/phase2/explain/base/explain-orders.txt) |
+| db | Foods list không category (`6.000` món) | `index` (quét toàn bộ PK) | `5.895` ước tính / `6.000` đọc, `5.399` trả | `PRIMARY(id)` | Giữ nguyên PK scan theo `ORDER BY id` (`actual time ~8.92ms`) | [`explain-foods.txt`](../../../team/member-1-db/results/phase2/explain/db/explain-foods.txt) |
+| db | Foods list `categoryId=1` | `ref` | **`901` đọc, `901` trả (`filtered=100%`)** | **`idx_foods_category_status(category_id, status)`** | **Không đọc thừa 100 dòng `INACTIVE`**; không filesort (`actual time ~3.17ms`) | [`explain-foods.txt`](../../../team/member-1-db/results/phase2/explain/db/explain-foods.txt) |
+| db | Food detail `id=1` | `const` | `1` / `1` | `PRIMARY(id)` | Tra cứu 1 dòng theo PK (`actual time ~0.00014ms`) | [`explain-foods.txt`](../../../team/member-1-db/results/phase2/explain/db/explain-foods.txt) |
+| db | Foods search `categoryId=1, q='pho'` | `ref` | `901` ước tính (`filtered=100%`) | `idx_foods_category_status(category_id, status)` | Đã thu hẹp đúng tập `ACTIVE`; vẫn lọc chuỗi `%pho%` trên 901 dòng | [`explain-foods.txt`](../../../team/member-1-db/results/phase2/explain/db/explain-foods.txt) |
+| db | Orders list (employee queue, `8` dòng seed) | **`range`** (hết `ALL`) | `5` đọc, `5` trả | **`idx_orders_status_created_id`** | Đã tránh full table scan; còn `using_filesort=true` do `status IN (...)` | [`explain-orders.txt`](../../../team/member-1-db/results/phase2/explain/db/explain-orders.txt) |
+| db | Orders list (customer `user_id=4`, `8` dòng seed) | `ref` | `3` / `3` | **`idx_orders_user_created_id`** | **Hết filesort (`using_filesort=false`)**, đọc theo thứ tự `created_at DESC, id DESC` | [`explain-orders.txt`](../../../team/member-1-db/results/phase2/explain/db/explain-orders.txt) |
+| db-cache | Cùng bộ truy vấn khi cache miss | Giữ nguyên plan mốc `db` | `901/901` (`categoryId=1`), `1/1` (`id=1`) | `idx_foods_category_status` / `PRIMARY` | Không thay đổi index/query ở tầng DB; cache hit bỏ qua hoàn toàn truy vấn MySQL | [`explain-foods.txt`](../../../team/member-1-db/results/phase2/explain/db-cache/explain-foods.txt), [`explain-orders.txt`](../../../team/member-1-db/results/phase2/explain/db-cache/explain-orders.txt) |
 
 ## Checkout: latency, throughput và correctness
 

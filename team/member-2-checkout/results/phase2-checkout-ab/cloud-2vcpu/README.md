@@ -1,6 +1,6 @@
 # Benchmark A/B checkout đồng thời: lượt chạy kiểm chứng (cloud 2 vCPU)
 
-Lượt chạy này dùng để kiểm chứng tính **đúng đắn giao dịch** (oversell, đơn trùng, hoàn kho trùng, lệch tồn kho, deadlock) và chạy thử bộ script trước khi chạy chính thức trên Kaggle. Số **đúng đắn** dùng được ngay. Số **hiệu năng** (P50/P95/P99, RPS) chỉ để tham khảo, vì môi trường này yếu hơn và khác cấu hình Kaggle CPU mà các mốc benchmark khác dùng. Bản chính thức cần chạy cell 6 của `kaggle/script/byteme_kaggle_benchmark.ipynb` và lưu vào `kaggle/results/phase2-checkout-ab/kaggle-cpu/`.
+Lượt chạy này dùng để kiểm chứng tính **đúng đắn giao dịch** (oversell, đơn trùng, hoàn kho trùng, lệch tồn kho, deadlock) và chạy thử bộ script trước khi chạy chính thức trên Kaggle. Số **đúng đắn** dùng được ngay. Số **hiệu năng** (P50/P95/P99, RPS) chỉ để tham khảo, vì môi trường này yếu hơn và khác cấu hình Kaggle CPU mà các mốc benchmark khác dùng. Bản chính thức cần chạy cell 6 của `kaggle/script/byteme_kaggle_benchmark.ipynb` và lưu vào `team/member-2-checkout/results/phase2-checkout-ab/kaggle-cpu/`.
 
 ## Môi trường
 

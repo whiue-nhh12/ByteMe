@@ -110,4 +110,4 @@ Không điền số liệu dự kiến vào bảng này. Sau khi chạy, lưu ra
 
 ## Giới hạn phạm vi
 
-Tài liệu này ghi nhận code và quy trình; không chứa kết quả concurrency chạy thực tế. Tải phase 1 trong `kaggle/results/phase1-baseline/README.md` là workload hỗn hợp đọc thực đơn/giỏ/đăng nhập, không phải baseline latency/throughput riêng cho checkout.
+Tài liệu này ghi nhận code và quy trình; không chứa kết quả concurrency chạy thực tế. Tải phase 1 trong `team/member-1-db/results/phase1-baseline/README.md` là workload hỗn hợp đọc thực đơn/giỏ/đăng nhập, không phải baseline latency/throughput riêng cho checkout.

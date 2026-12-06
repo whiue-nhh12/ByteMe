@@ -82,4 +82,4 @@ Mỗi món nóng có tồn kho 300, nhỏ hơn nhu cầu, để buộc tranh ch�
 
   Sau đó chạy lại với `BYTEME_CHECKOUT_CONCURRENCY_CONTROL=true docker compose up -d` và `--runs B`. `compose.yaml` đã truyền cờ này vào backend, mặc định là `true`.
 
-**Đầu ra:** `ab-report.md` (bảng so sánh A/B kèm kết luận ĐẠT/KHÔNG ĐẠT), `ab-report.json`, `k6-A.json`, `k6-B.json`, `server-*.log`. Bảng gồm: số request, số đơn, tồn kho đầu/cuối, oversell, đơn trùng, hoàn kho trùng, lệch tồn kho, số 409 CONCURRENT_UPDATE (deadlock/hết thời gian chờ khóa), số 5xx, checkout P50/P95/P99 và RPS. Sao chép `ab-report.md` vào `kaggle/results/phase2-checkout-ab/` để đưa vào báo cáo.
+**Đầu ra:** `ab-report.md` (bảng so sánh A/B kèm kết luận ĐẠT/KHÔNG ĐẠT), `ab-report.json`, `k6-A.json`, `k6-B.json`, `server-*.log`. Bảng gồm: số request, số đơn, tồn kho đầu/cuối, oversell, đơn trùng, hoàn kho trùng, lệch tồn kho, số 409 CONCURRENT_UPDATE (deadlock/hết thời gian chờ khóa), số 5xx, checkout P50/P95/P99 và RPS. Sao chép `ab-report.md` vào `team/member-2-checkout/results/phase2-checkout-ab/` để đưa vào báo cáo.
