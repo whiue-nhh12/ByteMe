@@ -2,27 +2,30 @@
 
 ## Trạng thái
 
-**Đã hoàn thành đo mốc `base` trên Kaggle (`r1`, ngày 2026-12-02 UTC).** Các mốc `db`, `db-cache`, `db-cache-concurrency` chưa triển khai và chưa đo (các ô “chưa đo” không phải số 0).
+**Đã hoàn thành đo 3 mốc trên Kaggle: `base` (2026-12-02 UTC), `db` (2026-12-03 UTC) và `db-cache` (2026-12-05 UTC).** Mốc cuối `db-cache-concurrency` chưa đo (các ô “chưa đo” không phải số 0).
 
 ## Khóa baseline
 
 | Mục | Ghi nhận |
 |---|---|
-| Commit nền | `510f6415b6af535ceec77213f0b0c7d5082123f7` |
-| Working tree ứng dụng | Sạch (chỉ dùng script benchmark từ `kaggle/benchmark/` và `byteme_kaggle_benchmark.ipynb`) |
+| Commit nền (`base`) | `510f6415b6af535ceec77213f0b0c7d5082123f7` |
+| Commit mốc `db` | `f45d5b7a793d84574d3594c72057bfc75cc57f37` (`perf(db): optimize menu and order queries for db milestone`) |
+| Commit mốc `db-cache` | `02635a579fb852c894929751167ef0cc393d171d` (`Merge branch 'tuan-duy' into db-cache`; bật Caffeine cache, giữ `BYTEME_CHECKOUT_CONCURRENCY_CONTROL=false` cho lượt đo A/B) |
 | Java thực tế | OpenJDK `21.0.13.1` (Ubuntu 24.04) |
 | Spring Boot | `3.5.16` |
 | MySQL thực tế | `8.4.13` (Oracle `mysql-8.4-lts` cùng máy với app và k6) |
 | k6 thực tế | `v2.4.0` (`linux/amd64`) |
-| Kaggle thực tế | CPU (`Accelerator: None`), `4 vCPU` (`Intel(R) Xeon(R) CPU @ 2.20GHz`), `~31.35 GiB RAM` (`31Gi` theo `free -h`) |
+| Kaggle thực tế | CPU (`Accelerator: None`), `4 vCPU` (`Intel(R) Xeon(R) CPU @ 2.20GHz`), `~31.34–31.39 GiB RAM` (`31Gi` theo `free -h`) |
 | Backend benchmark | `-Xms2g -Xmx6g`, Hikari `50`, Tomcat `200` |
-| Dataset benchmark | `schema.sql` (`eff58721...`) + `seed.sql` từ commit nền (`b7d75021...`) + `benchmark-foods.sql` (`0b6fcbfe...`): tổng **6.000** món (`5.399` `ACTIVE`); `validate-foods.py` PASS (`foods-correctness-r1.json`) |
+| Dataset benchmark | `seed.sql` cố định từ commit nền (`b7d75021...`) + `benchmark-foods.sql` (`0b6fcbfe...`): tổng **6.000** món (`5.399` `ACTIVE`); `validate-foods.py` PASS cho cả `base`, `db` và `db-cache` |
 | Dữ liệu checkout | Fixture 50 customer (`bench_checkout_01..50`), 50 giỏ hàng (mỗi giỏ 1 món `id=1`), `stock_quantity=10`; restore snapshot trước mỗi lượt |
 | Raw archive (`base`) | `byteme-base-r1-benchmark-results (1).tar.gz` (37.4 MB; lưu cục bộ tại `D:\Download1\byteme-base-r1-benchmark-results (1)\results\`) |
+| Raw archive (`db`) | `byteme-base-r1-benchmark-results (2).tar.gz` (lưu cục bộ tại `D:\Download1\byteme-base-r1-benchmark-results (2)\results\`; lưu ý 3 lượt checkout của `db` nằm dưới `results/base/base-checkout-r1-r1..r3/` do `MILESTONE` trong Cell 4/5 giữ nhãn `'base'`, đã xác minh qua `application_commit=f45d5b7...` và `schema.sql` `5fffcfd9...`) |
+| Raw archive (`db-cache`) | `byteme-db-cache-r1-benchmark-results` (lưu cục bộ tại `D:\Download1\byteme-db-cache-r1-benchmark-results\results\`) |
 
 ## Bảng kết quả đọc — điền từ summary/raw sau khi chạy
 
-Mỗi hàng là một lượt 5 phút (`50 VU`, `0.1s` pacing, `2m` warm-up, `2m` cooldown). Throughput là RPS; lỗi là tỷ lệ lỗi HTTP/hạ tầng. CPU tiến trình từ `pidstat` (trên thang 4 vCPU = tối đa 400%), CPU máy từ `mpstat` (0–100%), RAM RSS từ `pidstat` và RAM dùng toàn máy từ `vmstat` (avg/peak).
+Mỗi hàng là một lượt 5 phút (`50 VU`, `0.1s` pacing, `2m` warm-up, `2m` cooldown). Với mốc `db-cache`, lượt `cold` khởi động lại JVM rồi để idle 2 phút (MySQL giữ nguyên chạy), còn lượt `warm` chạy workload làm nóng cache 2 phút trước khi đo. CPU tiến trình từ `pidstat` (trên thang 4 vCPU = tối đa 400%), CPU máy từ `mpstat` (0–100%), RAM RSS từ `pidstat` và RAM dùng toàn máy từ `vmstat` (avg/peak).
 
 | Mốc | Cache | Endpoint | Lượt | p50 ms | p95 ms | p99 ms | RPS | HTTP lỗi % | Java CPU % (avg/pk) / RSS MiB | MySQL CPU % (avg/pk) / RSS MiB | k6 CPU % (avg/pk) / RSS MiB | Máy CPU % (avg/pk) / RAM MiB | Raw artifact |
 |---|---|---|---:|---:|---:|---:|---:|---:|---|---|---|---|---|
@@ -32,23 +35,79 @@ Mỗi hàng là một lượt 5 phút (`50 VU`, `0.1s` pacing, `2m` warm-up, `2m
 | base | N/A | GET /api/foods/1 | 1 | 3.06 | 6.13 | 9.98 | 479.99 | 0.00% | 58.2 / 91.0% \| 1649 / 1661 | 34.9 / 38.0% \| 533 / 533 | 30.2 / 52.0% \| 70 / 86 | 31.7 / 48.4% \| 2911 / 2944 | `base-na-food_detail-r1-r1/` |
 | base | N/A | GET /api/foods/1 | 2 | 3.21 | 6.68 | 11.64 | 478.86 | 0.00% | 61.7 / 148.0% \| 1671 / 1673 | 36.3 / 69.0% \| 533 / 533 | 31.6 / 69.0% \| 69 / 89 | 33.6 / 73.4% \| 2820 / 2849 | `base-na-food_detail-r1-r2/` |
 | base | N/A | GET /api/foods/1 | 3 | 3.15 | 6.30 | 9.95 | 479.59 | 0.00% | 60.4 / 80.0% \| 1677 / 1688 | 35.9 / 44.0% \| 535 / 535 | 31.4 / 41.0% \| 70 / 88 | 33.0 / 41.9% \| 2822 / 2851 | `base-na-food_detail-r1-r3/` |
+| db | N/A | GET /api/foods?categoryId=1 | 1 | 81.71 | 124.90 | 157.95 | 269.13 | 0.00% | 165.1 / 200.0% \| 1678 / 1682 | 202.2 / 216.0% \| 528 / 528 | 24.8 / 34.0% \| 65 / 75 | 99.2 / 100.0% \| 2943 / 2957 | `db-na-foods-r1-r1/` |
+| db | N/A | GET /api/foods?categoryId=1 | 2 | 82.01 | 125.10 | 156.09 | 268.83 | 0.00% | 164.9 / 193.1% \| 1678 / 1683 | 202.7 / 219.8% \| 530 / 530 | 24.7 / 32.7% \| 65 / 74 | 99.2 / 100.0% \| 2938 / 2956 | `db-na-foods-r1-r2/` |
+| db | N/A | GET /api/foods?categoryId=1 | 3 | 82.58 | 127.95 | 161.36 | 267.35 | 0.00% | 167.4 / 198.0% \| 1728 / 1731 | 200.7 / 213.0% \| 532 / 532 | 24.6 / 35.0% \| 66 / 75 | 99.2 / 100.0% \| 2985 / 3003 | `db-na-foods-r1-r3/` |
+| db | N/A | GET /api/foods/1 | 1 | 3.25 | 5.81 | 9.04 | 479.28 | 0.00% | 62.0 / 78.0% \| 1671 / 1674 | 37.9 / 42.0% \| 532 / 532 | 33.1 / 40.0% \| 70 / 89 | 34.3 / 50.8% \| 2942 / 2969 | `db-na-food_detail-r1-r1/` |
+| db | N/A | GET /api/foods/1 | 2 | 3.48 | 6.33 | 10.14 | 477.78 | 0.00% | 67.6 / 95.0% \| 1729 / 1750 | 40.0 / 45.0% \| 532 / 532 | 35.7 / 46.0% \| 70 / 86 | 37.3 / 54.5% \| 2869 / 2917 | `db-na-food_detail-r1-r2/` |
+| db | N/A | GET /api/foods/1 | 3 | 3.47 | 6.33 | 10.42 | 477.74 | 0.00% | 67.9 / 88.0% \| 1713 / 1736 | 40.2 / 45.0% \| 533 / 533 | 36.2 / 45.0% \| 69 / 88 | 37.4 / 48.0% \| 2868 / 2918 | `db-na-food_detail-r1-r3/` |
+| db-cache | lạnh | GET /api/foods?categoryId=1 | 1 | 3.73 | 9.24 | 41.23 | 468.63 | 0.00% | 140.1 / 385.0% \| 1542 / 1661 | 1.4 / 53.9% \| 526 / 526 | 56.7 / 71.0% \| 70 / 84 | 50.6 / 100.0% \| 3085 / 3222 | `db-cache-cold-foods-r1-r1/` |
+| db-cache | lạnh | GET /api/foods?categoryId=1 | 2 | 3.54 | 8.77 | 30.98 | 469.91 | 0.00% | 134.2 / 387.0% \| 1512 / 1654 | 1.4 / 39.6% \| 528 / 528 | 57.6 / 69.0% \| 71 / 89 | 49.5 / 99.8% \| 3022 / 3181 | `db-cache-cold-foods-r1-r2/` |
+| db-cache | lạnh | GET /api/foods?categoryId=1 | 3 | 3.46 | 9.04 | 50.39 | 469.57 | 0.00% | 131.7 / 383.0% \| 1494 / 1634 | 1.4 / 42.2% \| 530 / 530 | 54.9 / 68.0% \| 70 / 89 | 48.2 / 100.0% \| 3010 / 3176 | `db-cache-cold-foods-r1-r3/` |
+| db-cache | ấm | GET /api/foods?categoryId=1 | 1 | 3.66 | 7.53 | 11.80 | 475.83 | 0.00% | 124.3 / 172.0% \| 1652 / 1654 | 1.3 / 13.0% \| 533 / 533 | 62.2 / 75.0% \| 71 / 87 | 48.3 / 60.2% \| 3051 / 3080 | `db-cache-warm-foods-r1-r1/` |
+| db-cache | ấm | GET /api/foods?categoryId=1 | 2 | 3.72 | 7.76 | 13.75 | 474.90 | 0.00% | 127.7 / 238.0% \| 1625 / 1628 | 1.3 / 11.0% \| 534 / 534 | 63.8 / 109.0% \| 70 / 89 | 49.7 / 89.9% \| 3027 / 3046 | `db-cache-warm-foods-r1-r2/` |
+| db-cache | ấm | GET /api/foods?categoryId=1 | 3 | 3.62 | 7.46 | 11.53 | 476.02 | 0.00% | 123.9 / 188.0% \| 1630 / 1638 | 1.3 / 13.0% \| 535 / 535 | 62.5 / 74.0% \| 71 / 88 | 48.3 / 63.9% \| 3042 / 3064 | `db-cache-warm-foods-r1-r3/` |
+| db-cache | lạnh | GET /api/foods/1 | 1 | 2.21 | 4.98 | 11.22 | 481.67 | 0.00% | 46.7 / 355.0% \| 1478 / 1638 | 1.3 / 9.0% \| 529 / 529 | 29.7 / 44.0% \| 69 / 88 | 20.7 / 97.7% \| 2875 / 3063 | `db-cache-cold-food_detail-r1-r1/` |
+| db-cache | lạnh | GET /api/foods/1 | 2 | 2.20 | 4.94 | 14.97 | 481.06 | 0.00% | 49.1 / 342.6% \| 1537 / 1659 | 1.4 / 7.9% \| 530 / 530 | 31.1 / 54.0% \| 69 / 87 | 21.6 / 99.3% \| 2941 / 3083 | `db-cache-cold-food_detail-r1-r2/` |
+| db-cache | lạnh | GET /api/foods/1 | 3 | 2.17 | 4.75 | 10.10 | 482.02 | 0.00% | 46.0 / 353.5% \| 1504 / 1646 | 1.3 / 5.9% \| 531 / 531 | 29.7 / 45.0% \| 69 / 89 | 20.4 / 98.5% \| 2913 / 3081 | `db-cache-cold-food_detail-r1-r3/` |
+| db-cache | ấm | GET /api/foods/1 | 1 | 2.18 | 4.41 | 6.95 | 484.08 | 0.00% | 34.4 / 88.0% \| 1633 / 1638 | 1.3 / 2.0% \| 534 / 534 | 28.6 / 42.0% \| 70 / 90 | 17.3 / 30.5% \| 3021 / 3050 | `db-cache-warm-food_detail-r1-r1/` |
+| db-cache | ấm | GET /api/foods/1 | 2 | 2.13 | 4.13 | 6.58 | 484.33 | 0.00% | 35.0 / 71.0% \| 1647 / 1655 | 1.3 / 2.0% \| 534 / 534 | 29.5 / 48.0% \| 70 / 87 | 17.6 / 31.3% \| 3026 / 3056 | `db-cache-warm-food_detail-r1-r2/` |
+| db-cache | ấm | GET /api/foods/1 | 3 | 2.17 | 4.35 | 6.74 | 483.99 | 0.00% | 34.5 / 97.0% \| 1627 / 1643 | 1.3 / 2.0% \| 535 / 535 | 28.8 / 55.0% \| 69 / 88 | 17.3 / 33.8% \| 3012 / 3050 | `db-cache-warm-food_detail-r1-r3/` |
+
+> **Cửa sổ 60 giây đầu của lượt cache lạnh (`db-cache cold`, rút từ `k6.csv`)**:
+> - `GET /api/foods?categoryId=1`: `p50 = 4.11 ms`, `p95 = 43.70 ms`, `p99 = 110.60 ms`, `max = 1732–1977 ms` (median của 3 lượt; các request đầu bị cache miss 901 món + JVM JIT warmup, đỉnh MySQL CPU lên `39.6–53.9%` trước khi về `~1%` ở 4 phút sau).
+> - `GET /api/foods/1`: `p50 = 2.37 ms`, `p95 = 10.00 ms`, `p99 = 29.51 ms`, `max = 690–723 ms`.
 
 | Mốc | Cache | Endpoint | Số lượt | p50/p95/p99 ms (median lượt) | RPS (median lượt) | HTTP lỗi % (median lượt) | CPU/RAM (median lượt) | Raw artifact |
 |---|---|---|---:|---|---:|---:|---|---|
 | base | N/A | GET /api/foods?categoryId=1 | 3 | 103.09 / 150.68 / 181.15 | 241.58 | 0.00% | Host CPU 99.2% \| Java 188.4% / 1703 MiB \| MySQL 184.5% / 531 MiB | `base-na-foods-r1-r1..r3/` |
 | base | N/A | GET /api/foods/1 | 3 | 3.15 / 6.30 / 9.98 | 479.59 | 0.00% | Host CPU 33.0% \| Java 60.4% / 1671 MiB \| MySQL 35.9% / 533 MiB | `base-na-food_detail-r1-r1..r3/` |
-| db | N/A | GET /api/foods | 3 | chưa đo | chưa đo | chưa đo | chưa đo | `raw/db/` |
-| db | N/A | GET /api/foods/1 | 3 | chưa đo | chưa đo | chưa đo | chưa đo | `raw/db/` |
-| db-cache | lạnh | GET /api/foods | 3 | chưa đo | chưa đo | chưa đo | chưa đo | `raw/db-cache/cold/` |
-| db-cache | ấm | GET /api/foods | 3 | chưa đo | chưa đo | chưa đo | chưa đo | `raw/db-cache/warm/` |
-| db-cache | lạnh | GET /api/foods/1 | 3 | chưa đo | chưa đo | chưa đo | chưa đo | `raw/db-cache/cold/` |
-| db-cache | ấm | GET /api/foods/1 | 3 | chưa đo | chưa đo | chưa đo | chưa đo | `raw/db-cache/warm/` |
+| db | N/A | GET /api/foods?categoryId=1 | 3 | 82.01 / 125.10 / 157.95 | 268.83 | 0.00% | Host CPU 99.2% \| Java 165.1% / 1678 MiB \| MySQL 202.2% / 530 MiB | `db-na-foods-r1-r1..r3/` |
+| db | N/A | GET /api/foods/1 | 3 | 3.47 / 6.33 / 10.14 | 477.78 | 0.00% | Host CPU 37.3% \| Java 67.6% / 1713 MiB \| MySQL 40.0% / 532 MiB | `db-na-food_detail-r1-r1..r3/` |
+| db-cache | lạnh | GET /api/foods?categoryId=1 | 3 | 3.54 / 9.04 / 41.23 | 469.57 | 0.00% | Host CPU 49.5% \| Java 134.2% / 1512 MiB \| MySQL 1.4% / 528 MiB | `db-cache-cold-foods-r1-r1..r3/` |
+| db-cache | ấm | GET /api/foods?categoryId=1 | 3 | 3.66 / 7.53 / 11.80 | 475.83 | 0.00% | Host CPU 48.3% \| Java 124.3% / 1630 MiB \| MySQL 1.3% / 534 MiB | `db-cache-warm-foods-r1-r1..r3/` |
+| db-cache | lạnh | GET /api/foods/1 | 3 | 2.20 / 4.94 / 11.22 | 481.67 | 0.00% | Host CPU 20.7% \| Java 46.7% / 1504 MiB \| MySQL 1.3% / 530 MiB | `db-cache-cold-food_detail-r1-r1..r3/` |
+| db-cache | ấm | GET /api/foods/1 | 3 | 2.17 / 4.35 / 6.74 | 484.08 | 0.00% | Host CPU 17.3% \| Java 34.5% / 1633 MiB \| MySQL 1.3% / 534 MiB | `db-cache-warm-food_detail-r1-r1..r3/` |
 | db-cache-concurrency | lạnh | GET /api/foods | 3 | chưa đo | chưa đo | chưa đo | chưa đo | `raw/db-cache-concurrency/cold/` |
 | db-cache-concurrency | ấm | GET /api/foods | 3 | chưa đo | chưa đo | chưa đo | chưa đo | `raw/db-cache-concurrency/warm/` |
 | db-cache-concurrency | lạnh | GET /api/foods/1 | 3 | chưa đo | chưa đo | chưa đo | chưa đo | `raw/db-cache-concurrency/cold/` |
 | db-cache-concurrency | ấm | GET /api/foods/1 | 3 | chưa đo | chưa đo | chưa đo | chưa đo | `raw/db-cache-concurrency/warm/` |
 
 Ghi mỗi lượt vào [`run-summary-template.csv`](run-summary-template.csv), sau đó báo cáo median của ba lượt ở bảng tổng hợp. Không chỉ lưu giá trị gộp vì cần phát hiện độ dao động giữa các lượt.
+
+## Bảng so sánh các phiên bản (`base` → `db` → `db-cache` → `db-cache-concurrency`)
+
+Các số liệu dưới đây dùng **median của 3 lượt** trên cùng cấu hình máy Kaggle (`4 vCPU`, `31.35 GiB RAM`, `50 VU`, `0.1s` pacing) và tập dữ liệu `6.000` món.
+
+### 1. API đọc danh sách món (`GET /api/foods?categoryId=1`, ~901 món/response)
+
+| Phiên bản | Cache | p50 (ms) | p95 (ms) | p99 (ms) | RPS | Java CPU avg | MySQL CPU avg | Host CPU avg | Thay đổi so với `base` (và mốc trước) |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---|
+| `base` | N/A | 103.09 | 150.68 | 181.15 | 241.58 | 188.4% | 184.5% | 99.2% | Mốc nền |
+| `db` | N/A | 82.01 | 125.10 | 157.95 | 268.83 | 165.1% | 202.2% | 99.2% | **p50 -20.4%**, **p95 -17.0%**, **RPS +11.3%** |
+| `db-cache` | lạnh | 3.54 | 9.04 | 41.23 | 469.57 | 134.2% | 1.4% | 49.5% | So với `base`: **p50 -96.6%**, **p95 -94.0%**, **RPS +94.4%**; MySQL gần về 0% (60s đầu p99=110.6ms do miss/JIT) |
+| `db-cache` | ấm | 3.66 | 7.53 | 11.80 | 475.83 | 124.3% | 1.3% | 48.3% | So với `base`: **p50 -96.4%**, **p95 -95.0%**, **p99 -93.5%**, **RPS +97.0%**; so với `db`: **p50 -95.5%**, **RPS +77.0%** |
+| `db-cache-concurrency` | lạnh | chưa đo | chưa đo | chưa đo | chưa đo | chưa đo | chưa đo | chưa đo | chưa đo |
+| `db-cache-concurrency` | ấm | chưa đo | chưa đo | chưa đo | chưa đo | chưa đo | chưa đo | chưa đo | chưa đo |
+
+### 2. API đọc chi tiết món (`GET /api/foods/1`)
+
+| Phiên bản | Cache | p50 (ms) | p95 (ms) | p99 (ms) | RPS | Java CPU avg | MySQL CPU avg | Host CPU avg | Thay đổi so với `base` |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---|
+| `base` | N/A | 3.15 | 6.30 | 9.98 | 479.59 | 60.4% | 35.9% | 33.0% | Mốc nền |
+| `db` | N/A | 3.47 | 6.33 | 10.14 | 477.78 | 67.6% | 40.0% | 37.3% | Tương đương (bị chặn trần pacing `0.1s` ở 50 VU) |
+| `db-cache` | lạnh | 2.20 | 4.94 | 11.22 | 481.67 | 46.7% | 1.3% | 20.7% | **p50 -30.2%**, **MySQL CPU 35.9% → 1.3%**, **Host CPU -37.3%** |
+| `db-cache` | ấm | 2.17 | 4.35 | 6.74 | 484.08 | 34.5% | 1.3% | 17.3% | **p50 -31.1%**, **p99 -32.5%**, **Java CPU -42.9%**, **MySQL CPU → 1.3%** |
+| `db-cache-concurrency` | lạnh / ấm | chưa đo | chưa đo | chưa đo | chưa đo | chưa đo | chưa đo | chưa đo | chưa đo |
+
+### 3. Checkout đồng thời (`POST /api/orders`, 50 VU cùng đặt 1 món `stock=10`)
+
+| Phiên bản | p50 / p95 / p99 (ms, median) | RPS (median) | 201 thành công (3 lượt) | 409 thiếu kho (3 lượt) | Lỗi deadlock 409 (3 lượt) | `final_stock` (3 lượt) | Tính đúng giao dịch |
+|---|---|---:|---|---|---|---|---|
+| `base` | 1130.92 / 1157.41 / 1164.91 | 7.01 | `2 / 1 / 1` | `0 / 0 / 0` | `48 / 49 / 49` | `9 / 9 / 9` | **FAIL** (Deadlock 1213 + Lost Update ở r1) |
+| `db` | 1305.00 / 1351.01 / 1358.03 | 6.67 | `1 / 2 / 1` | `0 / 0 / 0` | `49 / 48 / 49` | `9 / 9 / 9` | **FAIL** (Chưa bật concurrency control; Deadlock 1213 + Lost Update ở r2) |
+| `db-cache` | 1450.85 / 1493.38 / 1502.47 | 6.48 | `1 / 1 / 1` | `0 / 0 / 0` | `49 / 49 / 49` | `9 / 9 / 9` | **FAIL** (Chạy với `concurrency-control=false` cho A/B; Deadlock 1213 trên 49 request) |
+| `db-cache-concurrency` | chưa đo | chưa đo | chưa đo | chưa đo | chưa đo | chưa đo | chưa đo |
 
 ## Tham khảo từ baseline cũ trong repo (không thay cho kết quả mới)
 
@@ -60,12 +119,10 @@ Ghi mỗi lượt vào [`run-summary-template.csv`](run-summary-template.csv), s
 
 | API | Repository/service hiện tại | Lọc và sắp xếp |
 |---|---|---|
-| GET /api/foods | FoodRepository.findActive(categoryId) | status = ACTIVE; categoryId tùy chọn qua `(:categoryId is null OR categoryId = :categoryId)`; `ORDER BY id` tăng dần; không phân trang. |
-| GET /api/foods/{id} | FoodService.getFoodById → JpaRepository.findById(id) | Tra theo khóa chính id; sau khi đọc, service kiểm tra status ACTIVE và trả 404 nếu món inactive. |
-| GET /api/foods/search | FoodRepository.searchActive(keyword, categoryId) | status = ACTIVE; categoryId tùy chọn; `LOWER(name)` hoặc `LOWER(description)` chứa `%keyword%`; `ORDER BY id` tăng dần; không phân trang. |
-| GET /api/orders | OrderService.list → OrderRepository.findPage/search | Customer lọc theo `user_id`; status/type tùy chọn; sắp xếp `created_at DESC, id DESC`; phân trang. Employee mặc định lấy hàng đợi PENDING/CONFIRMED/PROCESSING/SHIPPING. |
-
-`FoodDto.fromEntity` chỉ đọc các cột trực tiếp từ Food; endpoint detail không cần join category theo mapping hiện tại. Query list trả toàn bộ món thỏa điều kiện. Source of truth là `src/main/java/org/example/repository/FoodRepository.java` và `src/main/java/org/example/service/FoodService.java`.
+| GET /api/foods | `FoodRepository` (`findAllActiveDtos()` / `findActiveDtosByCategoryId()`) | Mốc `db` tách riêng query có/không `categoryId`, dùng DTO projection `FoodDto` và chỉ kiểm tra `categoryRepository.existsById` khi kết quả rỗng. Mốc `db-cache` bọc `@Cacheable("active-foods")` bên ngoài transaction. |
+| GET /api/foods/{id} | `FoodService.getFoodById` → `FoodRepository.findActiveDtoById(id)` | Mốc `db` lọc `status = 'ACTIVE'` ngay trong câu query PK `id`. Mốc `db-cache` bọc `@Cacheable("active-food-details")`. |
+| GET /api/foods/search | `FoodRepository.searchAllActiveDtos` / `searchActiveDtosByCategoryId` | Bỏ `LOWER(...)` thừa trên cột `utf8mb4_0900_as_ci`; tách nhánh có/không `categoryId`; giữ `%keyword%` `ORDER BY id`. |
+| GET /api/orders | `OrderService.list` → `OrderRepository` | Mốc `db` thêm composite index `(user_id, created_at DESC, id DESC)` và `(status, created_at DESC, id DESC)`, tách query tránh `(:param IS NULL OR ...)` và tải batch `items` để tránh N+1. |
 
 | Mốc | Query | Access/type | Rows ước tính / thực tế | Index dùng | Extra | Bằng chứng |
 |---|---|---|---:|---|---|---|
@@ -75,7 +132,13 @@ Ghi mỗi lượt vào [`run-summary-template.csv`](run-summary-template.csv), s
 | base | Foods search `categoryId=1, q='pho'` | `ref` | `1.001` ước tính | `fk_foods_category(category_id)` | Không filesort; `LOWER(...) LIKE '%pho%'` lọc tuần tự sau lookup | [`explain-foods.txt`](explain/base/explain-foods.txt) |
 | base | Orders list (employee queue, `8` dòng seed) | `ALL` (table scan) | `8` đọc, `5` trả | Không có | `using_filesort=true` (`ORDER BY created_at DESC, id DESC`); `sort_cost=4.00/5.05` | [`explain-orders.txt`](explain/base/explain-orders.txt) |
 | base | Orders list (customer `user_id=4`, `8` dòng seed) | `ref` | `3` / `3` | `fk_orders_user(user_id)` | `using_filesort=true` (`ORDER BY created_at DESC, id DESC`) | [`explain-orders.txt`](explain/base/explain-orders.txt) |
-| db | Cùng queries sau thay đổi DB | chưa chạy | chưa chạy | chưa xác minh | chưa chạy | `explain/db/` |
+| db | Foods list không category (`6.000` món) | `index` (quét toàn bộ PK) | `5.895` ước tính / `6.000` đọc, `5.399` trả | `PRIMARY(id)` | Giữ nguyên PK scan theo `ORDER BY id` (`actual time ~8.92ms`) | [`explain-foods.txt`](explain/db/explain-foods.txt) |
+| db | Foods list `categoryId=1` | `ref` | **`901` đọc, `901` trả (`filtered=100%`)** | **`idx_foods_category_status(category_id, status)`** | **Không đọc thừa 100 dòng `INACTIVE`**; không filesort (`actual time ~3.17ms`) | [`explain-foods.txt`](explain/db/explain-foods.txt) |
+| db | Food detail `id=1` | `const` | `1` / `1` | `PRIMARY(id)` | Tra cứu 1 dòng theo PK (`actual time ~0.00014ms`) | [`explain-foods.txt`](explain/db/explain-foods.txt) |
+| db | Foods search `categoryId=1, q='pho'` | `ref` | `901` ước tính (`filtered=100%`) | `idx_foods_category_status(category_id, status)` | Đã thu hẹp đúng tập `ACTIVE`; vẫn lọc chuỗi `%pho%` trên 901 dòng | [`explain-foods.txt`](explain/db/explain-foods.txt) |
+| db | Orders list (employee queue, `8` dòng seed) | **`range`** (hết `ALL`) | `5` đọc, `5` trả | **`idx_orders_status_created_id`** | Đã tránh full table scan; còn `using_filesort=true` do `status IN (...)` | [`explain-orders.txt`](explain/db/explain-orders.txt) |
+| db | Orders list (customer `user_id=4`, `8` dòng seed) | `ref` | `3` / `3` | **`idx_orders_user_created_id`** | **Hết filesort (`using_filesort=false`)**, đọc theo thứ tự `created_at DESC, id DESC` | [`explain-orders.txt`](explain/db/explain-orders.txt) |
+| db-cache | Cùng bộ truy vấn khi cache miss | Giữ nguyên plan mốc `db` | `901/901` (`categoryId=1`), `1/1` (`id=1`) | `idx_foods_category_status` / `PRIMARY` | Không thay đổi index/query ở tầng DB; cache hit bỏ qua hoàn toàn truy vấn MySQL | [`explain-foods.txt`](explain/db-cache/explain-foods.txt), [`explain-orders.txt`](explain/db-cache/explain-orders.txt) |
 
 ## Checkout: latency, throughput và correctness
 
@@ -84,30 +147,34 @@ Ghi mỗi lượt vào [`run-summary-template.csv`](run-summary-template.csv), s
 | base | 1 | 50 | 1148.20 / 1168.48 / 1169.24 | 6.97 | 0.00% (k6 coi 409 là expected) | 2 | 0 | 48 | **FAIL** — 2 đơn tạo (`qty=2`) nhưng `final_stock=9` (Lost Update); 48 lỗi Deadlock 1213 | PASS (`50/50/50/10`) |
 | base | 2 | 50 | 1116.87 / 1139.15 / 1140.06 | 7.06 | 0.00% (k6 coi 409 là expected) | 1 | 0 | 49 | **FAIL** — Chỉ tạo 1 đơn (`final_stock=9`); 49 lỗi Deadlock 1213 (còn 9 tồn kho không bán được) | PASS (`50/50/50/10`) |
 | base | 3 | 50 | 1130.92 / 1157.41 / 1164.91 | 7.01 | 0.00% (k6 coi 409 là expected) | 1 | 0 | 49 | **FAIL** — Chỉ tạo 1 đơn (`final_stock=9`); 49 lỗi Deadlock 1213 (còn 9 tồn kho không bán được) | PASS (`50/50/50/10`) |
-| db | 1 | 50 | chưa đo | chưa đo | chưa đo | chưa đo | chưa đo | chưa đo | chưa kiểm tra | chưa chạy |
-| db | 2 | 50 | chưa đo | chưa đo | chưa đo | chưa đo | chưa đo | chưa đo | chưa kiểm tra | chưa chạy |
-| db | 3 | 50 | chưa đo | chưa đo | chưa đo | chưa đo | chưa đo | chưa đo | chưa kiểm tra | chưa chạy |
-| db-cache | 1 | 50 | chưa đo | chưa đo | chưa đo | chưa đo | chưa đo | chưa đo | chưa kiểm tra | chưa chạy |
-| db-cache | 2 | 50 | chưa đo | chưa đo | chưa đo | chưa đo | chưa đo | chưa đo | chưa kiểm tra | chưa chạy |
-| db-cache | 3 | 50 | chưa đo | chưa đo | chưa đo | chưa đo | chưa đo | chưa đo | chưa kiểm tra | chưa chạy |
+| db | 1 | 50 | 1305.00 / 1351.01 / 1358.03 | 6.82 | 0.00% (k6 coi 409 là expected) | 1 | 0 | 49 | **FAIL** — Chỉ tạo 1 đơn (`final_stock=9`); 49 lỗi Deadlock 1213 (lưu dưới `base-checkout-r1-r1/`) | PASS (`50/50/50/10`) |
+| db | 2 | 50 | 1266.79 / 1296.64 / 1305.24 | 6.67 | 0.00% (k6 coi 409 là expected) | 2 | 0 | 48 | **FAIL** — 2 đơn tạo (`qty=2`) nhưng `final_stock=9` (Lost Update); 48 lỗi Deadlock 1213 (lưu dưới `base-checkout-r1-r2/`) | PASS (`50/50/50/10`) |
+| db | 3 | 50 | 1363.86 / 1397.14 / 1405.21 | 6.65 | 0.00% (k6 coi 409 là expected) | 1 | 0 | 49 | **FAIL** — Chỉ tạo 1 đơn (`final_stock=9`); 49 lỗi Deadlock 1213 (lưu dưới `base-checkout-r1-r3/`) | PASS (`50/50/50/10`) |
+| db-cache | 1 | 50 | 1450.85 / 1493.38 / 1502.47 | 5.51 | 0.00% (k6 coi 409 là expected) | 1 | 0 | 49 | **FAIL** — Chỉ tạo 1 đơn (`final_stock=9`); 49 lỗi Deadlock 1213 (`concurrency-control=false`) | PASS (`50/50/50/10`) |
+| db-cache | 2 | 50 | 1475.72 / 1514.05 / 1528.29 | 6.49 | 0.00% (k6 coi 409 là expected) | 1 | 0 | 49 | **FAIL** — Chỉ tạo 1 đơn (`final_stock=9`); 49 lỗi Deadlock 1213 (`concurrency-control=false`) | PASS (`50/50/50/10`) |
+| db-cache | 3 | 50 | 1391.85 / 1422.42 / 1427.58 | 6.48 | 0.00% (k6 coi 409 là expected) | 1 | 0 | 49 | **FAIL** — Chỉ tạo 1 đơn (`final_stock=9`); 49 lỗi Deadlock 1213 (`concurrency-control=false`) | PASS (`50/50/50/10`) |
 | db-cache-concurrency | 1 | 50 | chưa đo | chưa đo | chưa đo | chưa đo | chưa đo | chưa đo | chưa kiểm tra | chưa chạy |
 | db-cache-concurrency | 2 | 50 | chưa đo | chưa đo | chưa đo | chưa đo | chưa đo | chưa đo | chưa kiểm tra | chưa chạy |
 | db-cache-concurrency | 3 | 50 | chưa đo | chưa đo | chưa đo | chưa đo | chưa đo | chưa đo | chưa kiểm tra | chưa chạy |
 
-Kỳ vọng fixture mỗi lượt: 50 customer riêng, mỗi giỏ một đơn vị cùng món, stock đầu=10; 10 checkout hợp lệ và 40 bị từ chối thiếu hàng. Ở `base`, `checkout_unexpected_status` phản ánh 48–49 request trả HTTP 409 từ `GlobalErrors` do InnoDB `SQL Error: 1213, SQLState: 40001` (`Deadlock found when trying to get lock`), không phải `409 INSUFFICIENT_STOCK`.
+Kỳ vọng fixture mỗi lượt: 50 customer riêng, mỗi giỏ một đơn vị cùng món, stock đầu=10; 10 checkout hợp lệ và 40 bị từ chối thiếu hàng. Ở `base`, `db` và `db-cache` (chạy A/B với `BYTEME_CHECKOUT_CONCURRENCY_CONTROL=false`), `checkout_unexpected_status` phản ánh 48–49 request trả HTTP 409 từ `GlobalErrors` do InnoDB `SQL Error: 1213, SQLState: 40001` (`Deadlock found when trying to get lock`), không phải `409 INSUFFICIENT_STOCK`.
 
 ## Thay đổi và sai khác môi trường
 
 | Mốc/lượt | Thay đổi app/DB/cache/concurrency | Commit/schema/data hash | CPU/RAM Kaggle thực tế | Java/MySQL/k6 | Sai khác và ảnh hưởng |
 |---|---|---|---|---|---|
 | base (`r1`) | Không đổi app/schema/query (`BASE_COMMIT`) | `510f6415b6af535ceec77213f0b0c7d5082123f7`; schema `eff58721...`; seed `b7d75021...`; foods `0b6fcbfe...` | 4 vCPU (`Xeon 2.20GHz`), 31.35 GiB RAM | Java `21.0.13.1`, MySQL `8.4.13`, k6 `v2.4.0` | Notebook sửa khởi động trực tiếp `mysqld` trên Ubuntu 24.04 và cú pháp CTE `checkout-fixture.sql`; không ảnh hưởng ứng dụng hay dataset |
-| db | Chưa chạy | chưa thu thập | chưa thu thập | chưa thu thập | cần ghi migration/DDL |
-| db-cache | Chưa chạy | chưa thu thập | chưa thu thập | chưa thu thập | cần ghi TTL, eviction và cách reset/prime |
-| db-cache-concurrency | Chưa chạy | chưa thu thập | chưa thu thập | chưa thu thập | cần ghi loại khóa/transaction control |
+| db (`r1`) | Thêm `idx_foods_category_status`, `idx_orders_user_created_id`, `idx_orders_status_created_id`; DTO projection + bỏ query `existsById` dư thừa cho `/api/foods`; gộp fetch `items` đơn hàng | `f45d5b7a793d84574d3594c72057bfc75cc57f37`; schema `5fffcfd9...`; seed `b7d75021...`; foods `0b6fcbfe...`; jar `52459a6c...` | 4 vCPU (`Xeon 2.20GHz`), 31.34–31.39 GiB RAM | Java `21.0.13.1`, MySQL `8.4.13`, k6 `v2.4.0` | Phần cứng và công cụ khớp `base`. Cell 4/5 lưu 3 lượt checkout của `db` dưới `results/base/base-checkout-r1-r1..r3` do biến `MILESTONE` còn nhãn `'base'`, nhưng `environment.txt` xác nhận chạy trên `f45d5b7...` |
+| db-cache (`r1`) | Bật Caffeine cache (`active-foods`, `active-food-details`, `maximumSize=1000`, TTL `5m`, `TransactionAwareCacheManagerProxy`, `@EnableCaching(HIGHEST_PRECEDENCE)`) + evict khi tạo/sửa/xóa món và đặt/hủy đơn; đặt `BYTEME_CHECKOUT_CONCURRENCY_CONTROL=false` khi đo mốc này | `02635a579fb852c894929751167ef0cc393d171d`; schema `9298226e...`; seed `b7d75021...`; foods `0b6fcbfe...`; jar `d1b0fe49...` | 4 vCPU (`Xeon 2.20GHz`), 31.34–31.37 GiB RAM | Java `21.0.13.1`, MySQL `8.4.13`, k6 `v2.4.0` | Phần cứng, seed, dataset và phiên bản công cụ khớp `base` & `db`. Schema đã chứa bảng `checkout_idempotency` nhưng nhánh kiểm soát đồng thời tắt qua flag để tách riêng hiệu quả cache |
+| db-cache-concurrency | Chưa chạy | chưa thu thập | chưa thu thập | chưa thu thập | Cần bật `BYTEME_CHECKOUT_CONCURRENCY_CONTROL=true` và đo lại cả đọc + checkout |
 
 ## Nhận định hiện tại
 
-1. **Nghẽn CPU khi đọc danh sách món (`GET /api/foods?categoryId=1`)**: Với 50 VU / 100 ms pacing và ~901 món trả về mỗi lần gọi, toàn bộ 4 vCPU Kaggle bị bão hòa ở **99.2%–100%** (Java ~188%, MySQL ~185%, k6 ~21%), kéo độ trễ lên **p50 ~103 ms / p95 ~151 ms / p99 ~182 ms** (~241.6 RPS). Nguyên nhân chính gồm query kiểm tra `categoryRepository.existsById` dư thừa trước mỗi lần đọc, trả full entity/JSON ~901 món mỗi request và chưa có cache ứng dụng.
-2. **Đọc chi tiết (`GET /api/foods/1`) đã rất nhanh ở PK lookup**: Độ trễ **p50 ~3.15 ms / p95 ~6.30 ms**, đạt **~479.6 RPS**, CPU toàn máy chỉ ~33% (giới hạn hiện tại chủ yếu do `0.1s` pacing ở 50 VU).
-3. **EXPLAIN trên 6.000 món**: `foods` thiếu composite index cho `(category_id, status, id)` và `(status, id)` nên phải đọc cả dòng `INACTIVE` rồi mới lọc, hoặc quét toàn bộ 6.000 dòng khi không có `categoryId`. `orders` bị `ALL` (table scan) + `using_filesort` ở hàng đợi nhân viên và `using_filesort` ở lịch sử đơn khách hàng.
-4. **Lỗi đồng thời nghiêm trọng ở Checkout (`POST /api/orders`)**: Khi 50 VU cùng đặt món `id=1` (`stock=10`), mô hình đọc-trước-ghi-sau trong `FoodService.reserveStock` gây **Deadlock 1213 hàng loạt** (48–49/50 request thất bại) và **Lost Update** ở lượt 1 (`2` đơn thành công nhưng tồn kho cuối vẫn là `9` thay vì `8`). Mốc `db-cache-concurrency` cần dùng atomic conditional update (hoặc pessimistic lock theo thứ tự `foodId`) để đạt đúng 10 đơn `201`, 40 đơn `409 INSUFFICIENT_STOCK` và `final_stock = 0`.
+1. **Mốc `db` cải thiện bước đầu cho đọc danh sách, nhưng CPU vẫn nghẽn ở 99.2%**:
+   - `GET /api/foods?categoryId=1`: `p50` giảm từ `103.09 ms` xuống `82.01 ms` (-20.4%), RPS tăng `241.58 -> 268.83` (+11.3%). Tuy nhiên mỗi request vẫn phải lấy ~901 dòng từ MySQL nên cả 4 vCPU vẫn bão hòa (~99.2%).
+2. **Mốc `db-cache` tạo bước nhảy vọt cho cả độ trễ lẫn tài nguyên hệ thống**:
+   - Với `GET /api/foods?categoryId=1` (trạng thái `warm`), `p50` giảm từ **`82.01 ms -> 3.66 ms` (-95.5% so với `db`, -96.4% so với `base`)**, `p95` giảm **`125.10 -> 7.53 ms`**, `p99` giảm **`157.95 -> 11.80 ms`**, RPS tăng gần gấp đôi lên **`475.83 req/s`** (tiệm cận trần pacing `0.1s` của 50 VU).
+   - **MySQL CPU gần như biến mất** (từ **`202.2%` xuống `1.3%`**), giải phóng **Host CPU từ `99.2%` xuống `48.3%`** cho `foods` và từ **`37.3%` xuống `17.3%`** cho `food_detail`.
+   - So sánh `cold` vs `warm` thể hiện rõ chi phí cache miss + JIT ở **60 giây đầu** (`foods` `cold` 60s đầu có `p99 = 110.60 ms`, `max = 1.7–2.0s`; cả 5 phút `p99 = 41.23 ms`, còn khi `warm` `p99` ổn định ở `11.80 ms`).
+3. **Điểm còn lại cho mốc cuối `db-cache-concurrency`**:
+   - Do `db-cache` chạy A/B với `BYTEME_CHECKOUT_CONCURRENCY_CONTROL=false`, phần Checkout vẫn giữ nguyên lỗi **Deadlock 1213** trên 49/50 request và chỉ tạo 1 đơn (`final_stock = 9`). Bước tiếp theo chỉ cần bật `BYTEME_CHECKOUT_CONCURRENCY_CONTROL=true` (atomic `decreaseStock` + `@CacheEvict` sau commit) và chạy mốc `db-cache-concurrency` để xác nhận đạt **10 đơn `201` / 40 `409 INSUFFICIENT_STOCK` / `final_stock = 0`**.
