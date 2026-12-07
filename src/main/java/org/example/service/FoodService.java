@@ -128,6 +128,14 @@ public class FoodService {
         return food;
     }
 
+    @Transactional
+    public FoodDto lockAvailableFoodForCart(long id) {
+        if (!concurrency.enabled()) return getAvailableFood(id);
+        Food food = foodRepository.findByIdForUpdate(id).orElseThrow(FoodService::foodNotFound);
+        requireActive(food);
+        return FoodDto.fromEntity(food);
+    }
+
     @Transactional(readOnly = true)
     public Map<Long, FoodDto> findByIds(Collection<Long> ids) {
         if (ids == null || ids.isEmpty()) {

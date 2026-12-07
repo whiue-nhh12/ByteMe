@@ -135,6 +135,28 @@ class FoodServiceTest {
         assertError(BusinessException.Type.NOT_FOUND, "FOOD_NOT_FOUND", () -> service.getAvailableFood(3));
     }
 
+    @Test void lockAvailableFoodForCartLocksAndReturnsOnlyActiveFood() {
+        var active = food(7, 12, "ACTIVE");
+        when(foods.findByIdForUpdate(7L)).thenReturn(Optional.of(active));
+        when(foods.findByIdForUpdate(8L)).thenReturn(Optional.of(food(8, 4, "INACTIVE")));
+
+        assertEquals(foodDto(7, 12, "ACTIVE"), service.lockAvailableFoodForCart(7));
+        assertError(BusinessException.Type.CONFLICT, "FOOD_UNAVAILABLE", () -> service.lockAvailableFoodForCart(8));
+        assertError(BusinessException.Type.NOT_FOUND, "FOOD_NOT_FOUND", () -> service.lockAvailableFoodForCart(9));
+        verify(foods).findByIdForUpdate(7L);
+        verify(foods).findByIdForUpdate(8L);
+        verify(foods).findByIdForUpdate(9L);
+        verify(foods, never()).findDtoById(anyLong());
+    }
+
+    @Test void lockAvailableFoodForCartUsesReadOnlyPathWhenConcurrencyControlIsDisabled() {
+        when(foods.findDtoById(7L)).thenReturn(Optional.of(foodDto(7, 12, "ACTIVE")));
+
+        assertEquals(foodDto(7, 12, "ACTIVE"), phase1.lockAvailableFoodForCart(7));
+        verify(foods).findDtoById(7L);
+        verify(foods, never()).findByIdForUpdate(anyLong());
+    }
+
     @Test void findByIdsReturnsDisplayInfoKeyedById() {
         assertTrue(service.findByIds(List.of()).isEmpty());
         verify(foods, never()).findDtosByIds(any());
