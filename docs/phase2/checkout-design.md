@@ -1,167 +1,52 @@
-# Thiết kế checkout an toàn và retry cho Pha 2
+# Thiết kế và hành vi checkout Pha 2
 
-## Trạng thái quyết định
+## Trạng thái
 
-Phần idempotency đã được triển khai, xem `checkout-idempotency.md`. Đây là đề xuất thiết kế cụ thể để nhóm duyệt trước khi T03 trở đi sửa code. Các hợp đồng HTTP mới (Idempotency-Key bắt buộc, replay hủy là 200) cần được TV1/TV3 xác nhận và cập nhật OpenAPI trước khi tích hợp. Tài liệu giữ kiến trúc phân tầng hiện tại, một backend instance và MySQL InnoDB; chưa đề xuất thêm dịch vụ ngoài phạm vi.
+Tài liệu này mô tả hợp đồng và cơ chế hiện có trên nhánh `tien_manh`. Phần checkout an toàn, idempotency và hủy đơn đã được triển khai; chi tiết triển khai và kiểm thử được ghi thêm tại [`checkout-idempotency.md`](checkout-idempotency.md). OpenAPI tại `src/main/resources/static/openapi.yaml` là đặc tả HTTP hiện hành.
 
-## Mục tiêu và ngoài phạm vi
+Các đề xuất cũ về việc bắt buộc `Idempotency-Key`, lưu `cart_snapshot`, hoặc thay đổi API không phải hành vi hiện tại. Không cần thay đổi controller, OpenAPI hay test để làm theo các đề xuất đó.
 
-- Không chấp nhận tổng lượng checkout vượt tồn kho hợp lệ.
-- Một giỏ không bị tiêu thụ hai lần hoặc xóa mất thay đổi đang chạy đồng thời.
-- Cùng user/key và cùng payload tạo tối đa một đơn; retry sau commit trả lại response đã lưu.
-- Cùng key nhưng payload khác bị từ chối trước khi thay đổi kho.
-- Hủy đơn đồng thời chỉ hoàn kho một lần; các chuyển trạng thái khác vẫn tuân theo máy trạng thái hiện tại.
-- Lỗi bất kỳ trước commit rollback stock, Order, OrderItem, giỏ và idempotency record cùng nhau.
+## Hành vi đã triển khai
 
-Không thêm Redis, message queue, reservation có thời hạn, distributed transaction hoặc backend instance thứ hai. Không dùng cache thực đơn làm nguồn quyết định tồn kho.
+### `POST /api/orders` và `Idempotency-Key`
 
-## Kiến trúc đề xuất và lý do
+Header `Idempotency-Key` là **tùy chọn**. Khi gửi header, key phải dài từ 1 đến 64 ký tự ASCII, chỉ gồm `[A-Za-z0-9._-]`. Key được định danh trong phạm vi người dùng đã xác thực (`user_id`); client không gửi `user_id` trong body.
 
-Giữ Controller → Service → Repository → MySQL InnoDB. Service điều phối nghiệp vụ và ranh giới `@Transactional`; Repository nắm các thao tác khóa, câu SQL cập nhật tồn kho và truy vấn kết quả hiện tại. Cách này tuân thủ `ArchitectureTest`, dùng MySQL làm điểm đồng bộ chung cho mọi đường ghi và phù hợp cấu hình một backend instance của thí nghiệm.
-
-Transaction hiện tại gom các thao tác nhưng `@Transactional` tự nó không khóa các lần đọc/ghi cạnh tranh. Cập nhật tồn kho bằng biểu thức có điều kiện ở DB bảo đảm điều kiện đủ kho được đánh giá tại thời điểm ghi. Khóa hàng user tuần tự hóa thao tác trên một giỏ; khóa hàng Order tuần tự hóa transition/hủy. Các lựa chọn phải đo lại vì khóa có thể làm tăng latency hoặc giảm throughput.
-
-## Quy tắc khóa và thứ tự
-
-### Giỏ hàng và checkout
-
-Lấy khóa ghi trên hàng `users` của customer trước khi đọc Cart hoặc idempotency record. Hàng user đã tồn tại kể cả khi khách chưa có Cart, nên đây là mutex DB ổn định. `OrderService.create` và mọi thao tác ghi giỏ (`addToCart`, `updateCartItem`, `removeCartItem`, `clearCart`) phải tuân thủ cùng một khóa.
-
-Khóa được giữ trong transaction hiện tại đến commit/rollback; không dùng `REQUIRES_NEW`. Nếu một service được gọi từ transaction checkout, propagation `REQUIRED` phải tham gia transaction ngoài. Service khóa chỉ gọi interface Repository; không import Spring Data/JPA/JDBC.
-
-Sau khóa user, reserve các hàng `foods` theo `foodId` tăng dần. Các đường chỉnh sửa giỏ không giữ food lock qua transaction. Các đường chỉnh sửa món/admin khóa food trước khi đọc entity cần sửa.
-
-### Hủy và transition Order
-
-Đọc hàng Order bằng locking read trước khi kiểm tra quyền và trạng thái; giữ khóa đến commit. Áp dụng cho `cancel`, `confirm` và `updateStatus`, vì chỉ khóa cancel vẫn để confirm/update dựa trên trạng thái cũ ghi đè kết quả hủy.
-
-Sau khi khóa Order, nếu chuyển sang CANCELLED thì reserve/restore các hàng Food theo `foodId` tăng dần. Mỗi transaction chỉ chuyển trạng thái sau khi đã xác nhận quy tắc hợp lệ; thay đổi trạng thái và hoàn kho cùng commit hoặc cùng rollback.
-
-### Giảm deadlock
-
-- Checkout: `users` → `foods` tăng dần → ghi `orders`/`order_items` → xóa cart_items, tất cả trong một transaction.
-- Sửa giỏ: `users` → Cart/cart_items → đọc Food cần xác nhận món, giữ transaction ngắn.
-- Admin cập nhật món: `foods` trước khi load entity và sửa; không khóa `users` hoặc `orders`.
-- Hủy/transition: `orders` → `foods` tăng dần.
-
-Không có đường nghiệp vụ nào được giữ Food lock rồi mới lấy User/Order lock. FK và kế hoạch flush của Hibernate vẫn có thể phát sinh khóa bổ sung; cần quan sát deadlock thực tế trên MySQL và cập nhật thứ tự nếu log cho thấy chu trình khác.
-
-## Cập nhật tồn kho
-
-### Trừ kho
-
-Repository thực hiện một câu lệnh có điều kiện tương đương:
-
-```sql
-UPDATE foods
-SET stock_quantity = stock_quantity - :quantity
-WHERE id = :foodId
-  AND status = 'ACTIVE'
-  AND stock_quantity >= :quantity;
-```
-
-Validate `quantity > 0`. Chỉ `affected rows = 1` mới là reserve thành công. `0` nghĩa là điều kiện không còn đúng; nếu cần phân biệt không tồn tại/ngừng bán/hết hàng, đọc trạng thái hiện tại và ánh xạ theo mã lỗi đã thống nhất. Không lấy entity tồn kho đã đọc trước để quyết định kết quả.
-
-### Snapshot tên và giá
-
-OrderItem phải lưu `foodName`/`unitPrice` tại lần checkout thành công. Lấy snapshot nhất quán trong transaction sau khi kiểm tra/cập nhật stock, bằng projection/locking read phù hợp; không để entity stale trong persistence context trả dữ liệu cũ. Nếu entity Food đã được load trước bulk update, refresh đúng entity trong Repository sau khi đã flush thay đổi liên quan. Không clear toàn bộ persistence context vì có thể bỏ thay đổi Order/Cart chưa flush.
-
-### Hoàn kho
-
-```sql
-UPDATE foods
-SET stock_quantity = stock_quantity + :quantity
-WHERE id = :foodId;
-```
-
-Hoàn kho cho món `INACTIVE` vẫn hợp lệ. `affected rows != 1`, quantity không dương hoặc vượt giới hạn kiểu INT phải làm transaction thất bại; không âm thầm bỏ qua.
-
-## Hủy và vòng đời trạng thái
-
-| Trạng thái hiện tại | Khách | Nhân viên |
-| --- | --- | --- |
-| PENDING | CANCELLED | CONFIRMED hoặc CANCELLED |
-| CONFIRMED | Không cho hủy | PROCESSING hoặc CANCELLED |
-| PROCESSING | Không cho hủy | CANCELLED; DINE_IN → COMPLETED; DELIVERY → SHIPPING |
-| SHIPPING | Không cho hủy | COMPLETED |
-| COMPLETED | Không cho hủy | Không chuyển |
-| CANCELLED | Yêu cầu hủy lặp trả đơn đã hủy sau kiểm tra chủ đơn | Yêu cầu CANCELLED lặp trả đơn đã hủy |
-
-Đối với lần chuyển đầu sang CANCELLED: khóa Order, kiểm tra quyền/trạng thái, đặt `status`, `cancelledAt`, `updatedAt`, hoàn từng OrderItem một lần rồi commit. Nếu hoàn kho lỗi, rollback cả cập nhật Order. Request lặp sau đó không gọi `releaseStock`.
-
-Customer vẫn chỉ được xem/hủy đơn của mình. Phải kiểm tra quyền trước khi trả kết quả replay cho khách để không tiết lộ đơn của người khác. Role endpoint tiếp tục được bảo vệ bởi Spring Security. Không thay đổi quy tắc shipping/completion khác.
-
-## Hợp đồng idempotency checkout
-
-### Request và phạm vi key
-
-`POST /api/orders` yêu cầu header `Idempotency-Key`. Key dài 1–64 ký tự ASCII thuộc `[A-Za-z0-9._-]`. Phạm vi duy nhất là `(user_id, idempotency_key)`; user lấy từ JWT, không nhận trong body. Client tạo key mới khi bắt đầu ý định đặt hàng mới và dùng lại key đó cho tất cả retry của cùng ý định.
-
-### Chuẩn hóa body và fingerprint
-
-Chạy cùng một hàm chuẩn hóa hiện dùng cho quy tắc DINE_IN/DELIVERY trước khi hash và tạo Order. Canonical encoding theo thứ tự trường cố định, thể hiện rõ null/giá trị, rồi SHA-256. Các trường gồm `orderType`, `tableNumber`, `recipientName`, `shippingPhone`, `shippingAddress`, `paymentMethod`, `note` sau khi trim theo quy tắc hiện tại. Không hash raw JSON, `toString()` hoặc thứ tự property JSON.
-
-Fingerprint chỉ định danh payload checkout; không đọc giỏ để xác định retry. Snapshot giỏ được lưu riêng cùng key thành công. Nếu khách sửa giỏ nhưng gửi lại cùng key và body thì server replay đơn đầu, không mua giỏ mới. Khi muốn checkout giỏ mới, client phải tạo key mới. API hiện tại không mang cart version, nên không thể nhận biết một ý định mới chỉ từ việc giỏ thay đổi.
-
-### Lưu bền vững và transaction
-
-Đề xuất bảng `checkout_idempotency` với ít nhất `user_id`, `idempotency_key`, `request_hash`, `cart_snapshot`, `order_id`, `response_json`, `created_at`; ràng buộc `UNIQUE(user_id, idempotency_key)` và FK cần thiết. Key dùng collation phân biệt hoa thường; hash cố định 64 ký tự. Không lưu bản ghi PROCESSING độc lập.
-
-Trong cùng transaction DB: khóa user → tìm key bằng current/locking read → nếu chưa có, đọc snapshot giỏ → reserve stock → tạo Order/OrderItem → clear cart → serialize response và insert idempotency record → commit. Bản ghi key không được commit tách khỏi đơn. Nếu bất kỳ bước nào lỗi, toàn bộ cùng rollback và key chưa thành công có thể thử lại.
-
-Vì lookup đầu tiên dùng locking/current read, retry không dựa trên consistent snapshot cũ của MySQL REPEATABLE READ. Khóa user làm request cùng user tuần tự hóa; `UNIQUE` vẫn là hàng rào cuối ở DB. Nếu gặp duplicate key ngoài dự kiến, rollback transaction hiện tại; không catch exception rồi tiếp tục query trên transaction rollback-only.
-
-### Hành vi HTTP đề xuất
-
-| Tình huống | Kết quả |
+| Tình huống | Hành vi hiện tại |
 | --- | --- |
-| Key thiếu/sai định dạng | `400 INVALID_IDEMPOTENCY_KEY`, trước khi ghi DB |
-| Key mới, checkout thành công | `201`, cùng `Location` và body OrderDto; lưu response trong transaction |
-| Cùng user/key, cùng fingerprint | Replay `201`, `Location` và body đã lưu; không đọc giỏ, trừ kho hay xóa giỏ lần nữa |
-| Cùng user/key, fingerprint khác | `409 IDEMPOTENCY_KEY_REUSED`; không thay đổi Order/kho/giỏ |
-| Key giống nhau, user khác | Hai phạm vi độc lập; quyền vẫn căn cứ JWT |
-| Checkout thất bại trước commit | Rollback key; lỗi nghiệp vụ hiện tại được trả; client có thể retry cùng key |
-| Lock timeout/deadlock | Rollback toàn transaction, `409 CONCURRENT_UPDATE`; client có thể retry cùng key |
-| Server commit nhưng client timeout | Retry cùng key trả response thành công đã lưu |
-| Đơn được hủy sau checkout | Replay key vẫn trả snapshot response checkout ban đầu; GET Order trả trạng thái hiện tại |
+| Không gửi key | Checkout theo luồng tương thích Pha 1; không có bảo đảm replay theo key. |
+| Key sai định dạng | `400 INVALID_IDEMPOTENCY_KEY`; không ghi dữ liệu checkout. |
+| Key mới, checkout thành công | Trả `201 Created` cùng `Location` và `OrderDto`; lưu key, fingerprint và response trong transaction checkout. |
+| Cùng user, key và payload | Replay response checkout đã lưu (`201` cùng `Location`/body); không tạo đơn mới, trừ kho hoặc dọn giỏ lần nữa. |
+| Cùng user và key nhưng payload khác | `409 IDEMPOTENCY_KEY_REUSED`; không đổi đơn, tồn kho hoặc giỏ. |
+| Cùng key nhưng user khác | Key thuộc phạm vi riêng của từng user. |
+| Checkout thất bại trước commit | Transaction rollback; key không được lưu và có thể dùng lại khi retry. |
+| Deadlock hoặc lock timeout | Transaction rollback; trả `409 CONCURRENT_UPDATE`. Client có thể retry cùng key. |
 
-Chỉ lưu key của checkout thành công. Không lưu vĩnh viễn lỗi validation, EMPTY_CART hoặc INSUFFICIENT_STOCK trong pha này; do đó cùng key có thể thử lại sau khi lỗi đã được xử lý. Không xóa key thành công trong pha 2 nếu chưa có chính sách retention và bảo đảm client không retry key cũ.
+Payload được chuẩn hóa theo quy tắc `orderType` hiện hành rồi fingerprint bằng SHA-256 trên các trường `orderType`, `tableNumber`, thông tin giao hàng, `paymentMethod` và `note`. Thứ tự thuộc tính JSON không ảnh hưởng fingerprint. Key thành công lưu response ban đầu; nếu đơn bị hủy về sau, replay key vẫn trả response checkout đã lưu, còn `GET /api/orders/{id}` trả trạng thái đơn hiện tại.
 
-## Migration và tương thích
+### Hủy đơn lặp
 
-`application.yml` đặt Hibernate `ddl-auto: none`; thay `schema.sql` không nâng cấp database đã tồn tại. Commit triển khai phải có migration SQL cho bảng mới và hướng dẫn áp dụng vào DB cũ, đồng thời cập nhật schema dùng cho môi trường mới/Testcontainers/Kaggle. Xác minh constraint và migration mà không xóa Docker volume hay dữ liệu người dùng.
+Khi concurrency control bật (mặc định), hủy một đơn đã ở trạng thái `CANCELLED` trả `200` với dữ liệu đơn đã lưu. Áp dụng cho khách gọi `DELETE /api/orders/{orderId}` và nhân viên gửi lại trạng thái `CANCELLED`. Request lặp không hoàn kho lần nữa. Quyền sở hữu/role vẫn được kiểm tra.
 
-Trước tích hợp, cập nhật `src/main/resources/static/openapi.yaml`, `OrderController`, API tests và client scripts để mô tả header, lỗi và replay. Test đang kỳ vọng hủy lặp trả 409 phải được điều chỉnh theo hợp đồng mới nếu nhóm duyệt replay hủy là 200.
+Lần hủy đầu khóa đơn, kiểm tra trạng thái, hoàn kho và cập nhật trạng thái trong cùng transaction. Nếu transaction thất bại, thay đổi được rollback. Quy tắc trạng thái và response được mô tả trong OpenAPI.
 
-## Ma trận nghiệm thu thiết kế
+### Cơ chế đồng thời
 
-| Ca | Kỳ vọng |
-| --- | --- |
-| Nhiều khách tranh stock 1 | Tối đa một đơn chứa đơn vị đó; stock không âm; oversell = 0 |
-| Giỏ nhiều món có một món thiếu | Không đơn dở dang; mọi stock ban đầu và giỏ được khôi phục |
-| Cùng user/key/body gửi đồng thời | Tối đa một đơn; mọi retry nhận cùng response checkout |
-| Cùng key/body khác | 409; stock và số đơn không đổi thêm |
-| Timeout client sau commit | Retry trả order cũ dù giỏ đã rỗng |
-| Hủy cùng Order đồng thời/lặp | Một transition CANCELLED và một lần hoàn từng dòng |
-| Hủy đua confirm/updateStatus | Kết quả phản ánh một thứ tự transition hợp lệ; không lost update |
-| Checkout đua sửa giỏ/admin | Không mất cập nhật giỏ; stock không bị ghi đè từ entity cũ |
-| Gây lỗi giữa transaction | Stock, Order, OrderItem, Cart và key rollback đồng bộ |
+Concurrency control được bật mặc định qua `byteme.checkout.concurrency-control` hoặc `BYTEME_CHECKOUT_CONCURRENCY_CONTROL`. Cờ tắt chỉ dành cho lượt A của benchmark A/B; khi tắt, ứng dụng cố ý dùng hành vi Pha 1 và bỏ qua idempotency key.
 
-## Trình tự triển khai
+Khi bật, checkout dùng cập nhật tồn kho có điều kiện để chỉ trừ khi món còn ACTIVE và đủ hàng; các món được xử lý theo `foodId` tăng dần. Checkout khóa hàng user trước khi đọc giỏ; nếu có key thì khóa user trước cả khi tra cứu/replay key. `addToCart` khóa user rồi khóa hàng `foods` cần thêm trước khi đọc/tạo giỏ và ghi `cart_items`; `updateCartItem`/`removeCartItem` khóa user trước khi sửa giỏ. Chuyển trạng thái đơn khóa hàng order; hủy hoàn kho theo `foodId` tăng dần. Các thao tác nghiệp vụ chạy trong transaction tương ứng.
 
-1. Chốt tài liệu và hợp đồng với TV1/TV3; khóa SHA BEFORE và kết quả baseline thực tế.
-2. Tuần tự hóa theo user cho checkout và mọi thao tác ghi giỏ.
-3. Chuyển trừ/hoàn kho sang cập nhật có điều kiện tại DB; lấy snapshot tên/giá nhất quán.
-4. Khóa mọi cập nhật Food/admin và Order/state transition theo thứ tự đã nêu.
-5. Thêm schema/migration và repository idempotency; chuẩn hóa key/fingerprint.
-6. Ghép nhánh replay và ghi response vào transaction checkout; cập nhật API/OpenAPI.
-7. Chạy ma trận MySQL tích hợp trên cùng fixture BEFORE/AFTER, rồi mới benchmark Kaggle.
+## Giới hạn và điểm chưa xử lý
 
-## Thông tin cần nhóm xác nhận trước T03
+- Không gửi `Idempotency-Key` thì không có bảo đảm chống xử lý trùng theo ý định đặt hàng. Client cần gửi và giữ nguyên key khi muốn retry có replay.
+- Không lưu key cho checkout thất bại; lỗi như `EMPTY_CART` hoặc `INSUFFICIENT_STOCK` có thể được thử lại bằng key đó.
+- Chưa có chính sách retention/xóa key thành công; không nên tự xóa vì client có thể retry key cũ.
+- Hai lỗi `409 CONCURRENT_UPDATE` ở `POST /api/cart/items` được xác nhận trong log backend run 1 và run 3: MySQL error `1213`, SQLState `40001` (deadlock). `CartService.addToCart` có `@Transactional`; lỗi deadlock làm transaction rollback. Audit cuối mỗi lượt B cho thấy stock drift `0`, tồn kho không âm và oversell `0`, nhưng không có audit request-level ghi trạng thái dòng giỏ ngay sau từng lỗi. Vì thao tác thêm giỏ không cập nhật tồn kho, không có bằng chứng hai lỗi này làm sai tồn kho. Log không có deadlock graph/SQL cycle nên nguyên nhân khóa chi tiết chưa được xác định. Nhóm đã chọn sửa; thay đổi khóa món trước khi ghi `cart_items` đang chờ kiểm thử và benchmark mới. Kết quả benchmark cũ vẫn là kết quả của code cũ. Xem phần giới hạn trong [README kết quả A/B](../../kaggle/results/phase2-checkout-ab/kaggle-cpu/README.md).
+- Không khẳng định kết quả benchmark checkout MySQL 8.0.46 đại diện cho benchmark đọc MySQL 8.4.13; hai môi trường cần báo cáo riêng.
 
-- Chấp thuận bắt buộc Idempotency-Key ngay trong Pha 2 và grammar/độ dài nêu trên.
-- Chấp thuận snapshot giỏ gắn với key thành công; giỏ sửa sau đó cần key mới.
-- Chấp thuận replay hủy đơn trả `200` trạng thái CANCELLED sau kiểm tra quyền.
-- Chốt timeout khóa, lỗi công khai khi lock timeout, retention key và cách cập nhật DB Kaggle.
-- Chốt người sở hữu các đoạn `FoodRepository`/`FoodService` dùng chung với TV1/TV3.
-- Chốt SHA BEFORE, môi trường đo và người chạy baseline correctness.
+## Luồng triển khai tham chiếu
+
+Với key hợp lệ và concurrency control bật, `OrderService.create` chuẩn hóa payload, khóa user, tìm key đã lưu, rồi replay nếu fingerprint trùng hoặc trả `IDEMPOTENCY_KEY_REUSED` nếu khác. Nếu chưa có key, service đọc giỏ, dự trữ tồn kho theo thứ tự ID, tạo đơn và OrderItem, dọn giỏ, lưu response idempotency; các thay đổi commit hoặc rollback cùng nhau.
+
+Các chi tiết cấu trúc bảng, migration, thứ tự thao tác repository và ma trận test nằm trong [`checkout-idempotency.md`](checkout-idempotency.md). Mọi thay đổi hợp đồng API trong tương lai cần được nhóm thống nhất trước, rồi cập nhật đồng bộ code, OpenAPI, test và tài liệu.
