@@ -50,8 +50,12 @@ import static org.mockito.Mockito.*;
 @ActiveProfiles("test")
 @Testcontainers
 class OrderIntegrationTest {
-    @Container static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.4")
-            .withDatabaseName("order_integration").withInitScript("db/schema.sql");
+    @Container static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.4.13")
+            .withDatabaseName("order_integration")
+            .withCommand("--character-set-server=utf8mb4", "--collation-server=utf8mb4_0900_as_ci",
+                    "--transaction-isolation=REPEATABLE-READ", "--default-storage-engine=InnoDB",
+                    "--default-time-zone=+00:00")
+            .withInitScript("db/schema.sql");
 
     @DynamicPropertySource static void database(DynamicPropertyRegistry properties) {
         properties.add("spring.datasource.url", MYSQL::getJdbcUrl);

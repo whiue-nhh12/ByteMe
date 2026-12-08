@@ -1,6 +1,6 @@
 # Chạy benchmark Kaggle sau khi các mốc được merge
 
-Tài liệu này chỉ hướng dẫn chạy benchmark sau giai đoạn phát triển. Hiện tại chưa cần chạy k6 và chưa có số liệu kết quả.
+Quy trình dưới đây dùng để chạy lại các mốc benchmark sau khi nhóm chốt SHA nguồn. Kết quả các mốc `base`, `db` và `db-cache` đã có trong [`báo cáo phase 2`](../../kaggle/results/phase2/bao-cao-ket-qua.md); cặp Base–source cuối ở `RATE=30` vẫn chưa chạy.
 
 ## Trước khi chạy
 
@@ -12,9 +12,9 @@ Tài liệu này chỉ hướng dẫn chạy benchmark sau giai đoạn phát tr
 
 ## Cấu hình cố định
 
-- Java 21, MySQL 8.4, k6 do notebook cài trên Kaggle.
+- Java 21, MySQL 8.4 LTS, k6 do notebook cài trên Kaggle. Notebook đặt InnoDB, `utf8mb4`/`utf8mb4_0900_as_ci`, `REPEATABLE-READ` và UTC; kiểm tra rồi lưu `SELECT VERSION()` cùng cấu hình thực tế trong manifest.
 - Mục tiêu máy: Kaggle CPU, 4 vCPU / khoảng 30 GB RAM. Lưu cấu hình thực tế trong `environment.txt` mỗi lượt.
-- JVM `-Xms2g -Xmx6g`, HikariCP 50, Tomcat 200.
+- JVM `-Xms2g -Xmx6g`, HikariCP 50, Tomcat 200. Database dùng `utf8mb4`/`utf8mb4_0900_as_ci`, múi giờ UTC.
 - Dữ liệu: schema của commit đang đo, seed nghiệp vụ từ `BASE_COMMIT`, cộng dữ liệu món tổng cộng 6.000 dòng do `make-benchmark-foods.py` sinh.
 - Đọc: 50 VU, `GET /api/foods?categoryId=1` hoặc `GET /api/foods/1`, warm-up 2 phút, đo 5 phút, nghỉ 2 phút, ba lượt mỗi endpoint.
 - Checkout: chỉ bắt đầu sau khi các lượt đọc xong; notebook khôi phục cùng snapshot trước mỗi lượt.

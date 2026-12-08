@@ -69,7 +69,7 @@ fi
   if [[ -n "${DB_NAME:-}" && -n "${DB_USERNAME:-}" && -n "${DB_PASSWORD:-}" ]]; then
     MYSQL_PWD="$DB_PASSWORD" mysql --protocol=TCP -h "${DB_HOST:-127.0.0.1}" \
       -u "$DB_USERNAME" "$DB_NAME" -N -e \
-      "SELECT CONCAT('mysql_server=', VERSION()); SELECT CONCAT('food_rows=', COUNT(*), ',active_food_rows=', SUM(status='ACTIVE')) FROM foods; SHOW INDEX FROM foods; SHOW TABLE STATUS LIKE 'foods';" 2>&1 || true
+      "SELECT CONCAT('mysql_server=', VERSION(), ',server_charset=', @@global.character_set_server, ',server_collation=', @@global.collation_server, ',database_charset=', @@character_set_database, ',database_collation=', @@collation_database, ',transaction_isolation=', @@transaction_isolation, ',session_timezone=', @@session.time_zone); SELECT CONCAT('non_innodb_tables=', COUNT(*)) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_type='BASE TABLE' AND engine <> 'InnoDB'; SELECT CONCAT('food_rows=', COUNT(*), ',active_food_rows=', SUM(status='ACTIVE')) FROM foods; SHOW INDEX FROM foods; SHOW TABLE STATUS LIKE 'foods';" 2>&1 || true
   fi
 } > "$OUT/environment.txt"
 

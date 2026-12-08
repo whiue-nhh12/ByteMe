@@ -2,7 +2,7 @@
 
 Backend REST API đặt món cho nhà hàng phục vụ một cơ sở duy nhất, hỗ trợ ăn tại chỗ (`DINE_IN`) và giao hàng tận nơi (`DELIVERY`).
 
-- **Ngôn ngữ & Nền tảng:** Java 21, Spring Boot 3.5.16, MySQL 8.4, Spring Data JPA, Spring Security (JWT RS256).
+- **Ngôn ngữ & Nền tảng:** Java 21, Spring Boot 3.5.16, MySQL 8.4 LTS (local/test pin `8.4.13`), Spring Data JPA, Spring Security (JWT RS256).
 - **Tài liệu API:**
   - Swagger UI: http://localhost:8080/swagger-ui/index.html
   - Đặc tả OpenAPI 3.0: http://localhost:8080/openapi.yaml
@@ -91,11 +91,11 @@ docker compose exec mysql sh -c 'mysql -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYS
 2. Khởi chạy backend qua Maven Wrapper:
    - **Linux / macOS**:
      ```sh
-     DB_URL=jdbc:mysql://localhost:3306/starter DB_USERNAME=starter DB_PASSWORD=local-development-only ./mvnw spring-boot:run
+     DB_URL='jdbc:mysql://localhost:3306/starter?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC' DB_USERNAME=starter DB_PASSWORD=local-development-only DB_POOL_SIZE=50 ./mvnw spring-boot:run
      ```
    - **Windows (PowerShell)**:
      ```powershell
-     $env:DB_URL="jdbc:mysql://localhost:3306/starter"; $env:DB_USERNAME="starter"; $env:DB_PASSWORD="local-development-only"; .\mvnw.cmd spring-boot:run
+     $env:DB_URL="jdbc:mysql://localhost:3306/starter?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC"; $env:DB_USERNAME="starter"; $env:DB_PASSWORD="local-development-only"; $env:DB_POOL_SIZE="50"; .\mvnw.cmd spring-boot:run
      ```
 
 ### Bước 3: Tài khoản thử nghiệm (Seed Accounts)

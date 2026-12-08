@@ -26,7 +26,7 @@ Cell 1 dừng backend cũ, tạo lại database tạm `starter`, nạp schema c�
 
 ## Cấu hình tải cố định
 
-- Java 21, MySQL 8.4, k6 cài trong Kaggle.
+- Java 21, MySQL 8.4 LTS, k6 cài trong Kaggle. Notebook đặt server và database về `utf8mb4`/`utf8mb4_0900_as_ci`, transaction isolation `REPEATABLE-READ`, rồi kiểm tra các giá trị thực tế cùng `SELECT VERSION()` trước khi chạy.
 - Mục tiêu Kaggle CPU là 4 vCPU / khoảng 30 GB RAM. Notebook lưu cấu hình thực tế từng lượt; không gộp số liệu nếu phần cứng thực tế khác.
 - JVM `-Xms2g -Xmx6g`, HikariCP 50, Tomcat 200.
 - Đọc: 50 VU, pacing 100 ms, warm-up 2 phút, đo 5 phút, cooldown 2 phút; mỗi endpoint ba lượt tuần tự.

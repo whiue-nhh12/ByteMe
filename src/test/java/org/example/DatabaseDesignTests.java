@@ -27,8 +27,11 @@ import static org.junit.jupiter.api.Assertions.*;
 @Testcontainers
 class DatabaseDesignTests {
     @Container
-    static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.4")
+    static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.4.13")
             .withDatabaseName("byteme_database_design")
+            .withCommand("--character-set-server=utf8mb4", "--collation-server=utf8mb4_0900_as_ci",
+                    "--transaction-isolation=REPEATABLE-READ", "--default-storage-engine=InnoDB",
+                    "--default-time-zone=+00:00")
             .withInitScript("db/schema.sql");
 
     private static final Map<String, Long> COUNTS = Map.of(

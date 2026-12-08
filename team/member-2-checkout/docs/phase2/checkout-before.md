@@ -17,7 +17,7 @@ Tài liệu này ghi nhận luồng checkout và hủy đơn ở Pha 1 tại com
 | Hủy và chuyển trạng thái | `OrderService.cancel`, `updateStatus`, `moveTo` | Đọc Order thông thường; kiểm tra trạng thái trong Java; khi chuyển CANCELLED thì hoàn kho từng dòng rồi gán trạng thái. Chưa khóa Order. |
 | Admin sửa món | `FoodService.updateFood`, `deleteFood` | Đọc entity rồi thay đổi các trường, bao gồm tồn kho và trạng thái; chưa khóa đồng bộ với checkout. |
 | Schema | `src/main/resources/db/schema.sql` | Chưa có bảng idempotency. Ứng dụng cấu hình `ddl-auto: none`; `CREATE TABLE IF NOT EXISTS` không nâng cấp DB đã tồn tại. |
-| Test MySQL | `src/test/java/org/example/OrderIntegrationTest.java` | Dùng Testcontainers MySQL 8.4; có kiểm tra snapshot, rollback khi clear giỏ lỗi, món sau thiếu kho, hủy và khôi phục kho. Chưa có test request checkout đồng thời. |
+| Test MySQL | `src/test/java/org/example/OrderIntegrationTest.java` | Dùng Testcontainers MySQL 8.4.13, InnoDB, `utf8mb4`/`utf8mb4_0900_as_ci`, `REPEATABLE-READ` và UTC; có kiểm tra snapshot, rollback khi clear giỏ lỗi, món sau thiếu kho, hủy và khôi phục kho. Chưa có test request checkout đồng thời. |
 
 Transaction của `OrderService.create` bao trùm các lời gọi `CartService` và `FoodService` vì các service đó dùng propagation mặc định `REQUIRED`. Vì vậy lỗi unchecked trước commit được kỳ vọng rollback cùng kho, Order/OrderItem và giỏ. Test tích hợp hiện có đã kiểm tra một số đường rollback; điều đó không tự giải quyết race condition giữa hai transaction độc lập.
 
@@ -74,7 +74,7 @@ Trong transaction, service đọc Order, kiểm tra quyền/trạng thái, gọi
 
 ## Baseline correctness cần chạy trên commit này
 
-Ưu tiên dùng MySQL 8.4 như test hiện tại, mỗi worker đi qua request/transaction riêng. Không dùng một transaction bao toàn bộ test làm các request dùng chung snapshot. Commit dữ liệu setup trước khi phát barrier; sau khi worker kết thúc, đọc DB bằng transaction mới. Chạy mỗi ca nhiều lần và lưu cả lượt không tái hiện được race.
+Ưu tiên dùng MySQL 8.4.13 với InnoDB, `utf8mb4`/`utf8mb4_0900_as_ci`, `REPEATABLE-READ` và UTC; mỗi worker đi qua request/transaction riêng. Không dùng một transaction bao toàn bộ test làm các request dùng chung snapshot. Commit dữ liệu setup trước khi phát barrier; sau khi worker kết thúc, đọc DB bằng transaction mới. Chạy mỗi ca nhiều lần và lưu cả lượt không tái hiện được race.
 
 | Mã | Thiết lập | Bằng chứng cần lưu |
 | --- | --- | --- |
