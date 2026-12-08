@@ -107,6 +107,26 @@ class OrderIntegrationTest {
         assertEquals(before - placed, stock(1));
     }
 
+    @Test void concurrentCustomersCanAddHotFoodWhileAnotherCustomerChecksOut() throws Exception {
+        db.update("DELETE FROM cart_items WHERE cart_id IN (1, 2, 3)");
+        db.update("INSERT INTO cart_items (cart_id, food_id, quantity) VALUES (1, 1, 2)");
+        int before = stock(1);
+
+        var results = raceThree(
+                () -> service.create(CUSTOMER, dineIn()).items().stream()
+                        .filter(item -> item.foodId() == 1).findFirst().orElseThrow().quantity(),
+                () -> carts.addToCart(5L, add(1, 1)).items().stream()
+                        .filter(item -> item.food().id() == 1).findFirst().orElseThrow().quantity(),
+                () -> carts.addToCart(6L, add(1, 1)).items().stream()
+                        .filter(item -> item.food().id() == 1).findFirst().orElseThrow().quantity());
+
+        assertEquals(List.of(2, 1, 1), results);
+        assertEquals(before - 2, stock(1));
+        assertEquals(0, db.queryForObject("SELECT COUNT(*) FROM cart_items WHERE cart_id = 1", Integer.class));
+        assertEquals(1, db.queryForObject("SELECT quantity FROM cart_items WHERE cart_id = 2 AND food_id = 1", Integer.class));
+        assertEquals(1, db.queryForObject("SELECT quantity FROM cart_items WHERE cart_id = 3 AND food_id = 1", Integer.class));
+    }
+
     @Test void concurrentDoubleCheckoutWithDifferentKeysCreatesOnlyOneOrder() throws Exception {
         int beforeFood1 = stock(1);
         int beforeFood2 = stock(2);
@@ -303,6 +323,22 @@ class OrderIntegrationTest {
             } finally {
                 a.cancel(true);
                 b.cancel(true);
+            }
+        }
+    }
+
+    private static <T> List<T> raceThree(Callable<T> first, Callable<T> second, Callable<T> third) throws Exception {
+        var start = new CyclicBarrier(3);
+        try (var workers = Executors.newVirtualThreadPerTaskExecutor()) {
+            var a = workers.submit(() -> { start.await(5, TimeUnit.SECONDS); return first.call(); });
+            var b = workers.submit(() -> { start.await(5, TimeUnit.SECONDS); return second.call(); });
+            var c = workers.submit(() -> { start.await(5, TimeUnit.SECONDS); return third.call(); });
+            try {
+                return List.of(a.get(15, TimeUnit.SECONDS), b.get(15, TimeUnit.SECONDS), c.get(15, TimeUnit.SECONDS));
+            } finally {
+                a.cancel(true);
+                b.cancel(true);
+                c.cancel(true);
             }
         }
     }
