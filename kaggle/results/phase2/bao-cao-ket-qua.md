@@ -104,10 +104,10 @@ Mỗi hàng là một lượt 5 phút (`50 VU`, `0.1s` pacing, `2m` warm-up, `2m
 | db-cache | ấm | GET /api/foods?categoryId=1 | 3 | 3.66 / 7.53 / 11.80 | 475.83 | 0.00% | Host CPU 48.3% \| Java 124.3% / 1630 MiB \| MySQL 1.3% / 534 MiB | `db-cache-warm-foods-r1-r1..r3/` |
 | db-cache | lạnh | GET /api/foods/1 | 3 | 2.20 / 4.94 / 11.22 | 481.67 | 0.00% | Host CPU 20.7% \| Java 46.7% / 1504 MiB \| MySQL 1.3% / 530 MiB | `db-cache-cold-food_detail-r1-r1..r3/` |
 | db-cache | ấm | GET /api/foods/1 | 3 | 2.17 / 4.35 / 6.74 | 484.08 | 0.00% | Host CPU 17.3% \| Java 34.5% / 1633 MiB \| MySQL 1.3% / 534 MiB | `db-cache-warm-food_detail-r1-r1..r3/` |
-| db-cache-concurrency | lạnh | GET /api/foods?categoryId=1 | 1–3 | 3.35 / 7.89 / 37.47 | 471.15 | 0.00% | `db-cache-cold-foods-r1-r1..r3/` |
-| db-cache-concurrency | ấm | GET /api/foods?categoryId=1 | 1–3 | 3.42 / 6.87 / 11.01 | 477.35 | 0.00% | `db-cache-warm-foods-r1-r1..r3/` |
-| db-cache-concurrency | lạnh | GET /api/foods/1 | 1–3 | 1.90 / 4.08 / 10.77 | 483.42 | 0.00% | `db-cache-cold-food_detail-r1-r1..r3/` |
-| db-cache-concurrency | ấm | GET /api/foods/1 | 1–3 | 1.87 / 3.70 / 5.29 | 485.89 | 0.00% | `db-cache-warm-food_detail-r1-r1..r3/` |
+| db-cache-concurrency | lạnh | GET /api/foods?categoryId=1 | 3 | 3.35 / 7.89 / 37.47 | 471.15 | 0.00% | Host CPU 47.8% \| Java 132.2% / 1510 MiB \| MySQL 1.4% / 529 MiB | `byteme-db-cache-r1-benchmark-results (1)/results/db-cache/db-cache-cold-foods-r1-r1..r3/` |
+| db-cache-concurrency | ấm | GET /api/foods?categoryId=1 | 3 | 3.42 / 6.87 / 11.01 | 477.35 | 0.00% | Host CPU 46.7% \| Java 122.4% / 1655 MiB \| MySQL 1.3% / 534 MiB | `byteme-db-cache-r1-benchmark-results (1)/results/db-cache/db-cache-warm-foods-r1-r1..r3/` |
+| db-cache-concurrency | lạnh | GET /api/foods/1 | 3 | 1.90 / 4.08 / 10.77 | 483.42 | 0.00% | Host CPU 20.0% \| Java 46.3% / 1493 MiB \| MySQL 1.3% / 531 MiB | `byteme-db-cache-r1-benchmark-results (1)/results/db-cache/db-cache-cold-food_detail-r1-r1..r3/` |
+| db-cache-concurrency | ấm | GET /api/foods/1 | 3 | 1.87 / 3.70 / 5.29 | 485.89 | 0.00% | Host CPU 16.7% \| Java 33.7% / 1655 MiB \| MySQL 1.3% / 536 MiB | `byteme-db-cache-r1-benchmark-results (1)/results/db-cache/db-cache-warm-food_detail-r1-r1..r3/` |
 
 [`run-summary-template.csv`](run-summary-template.csv) lưu số liệu từng lượt; các bảng so sánh dùng median của ba lượt.
 
@@ -128,8 +128,8 @@ Biểu đồ dùng hai trục dọc riêng cho danh sách món và chi tiết m�
 | `db` | N/A | 82.01 | 125.10 | 157.95 | 268.83 | 165.1% | 202.2% | 99.2% | **p50 -20.4%**, **p95 -17.0%**, **RPS +11.3%** |
 | `db-cache` | lạnh | 3.54 | 9.04 | 41.23 | 469.57 | 134.2% | 1.4% | 49.5% | So với `base`: **p50 -96.6%**, **p95 -94.0%**, **RPS +94.4%**; MySQL gần về 0% (60s đầu p99=110.6ms do miss/JIT) |
 | `db-cache` | ấm | 3.66 | 7.53 | 11.80 | 475.83 | 124.3% | 1.3% | 48.3% | So với `base`: **p50 -96.4%**, **p95 -95.0%**, **p99 -93.5%**, **RPS +97.0%**; so với `db`: **p50 -95.5%**, **RPS +77.0%** |
-| `db-cache-concurrency` | lạnh | 3.35 | 7.89 | 37.47 | 471.15 | chưa thu trong batch | chưa thu trong batch | chưa thu trong batch | HTTP lỗi 0%; source: batch 2026-12-08 |
-| `db-cache-concurrency` | ấm | 3.42 | 6.87 | 11.01 | 477.35 | chưa thu trong batch | chưa thu trong batch | chưa thu trong batch | HTTP lỗi 0%; source: batch 2026-12-08 |
+| `db-cache-concurrency` | lạnh | 3.35 | 7.89 | 37.47 | 471.15 | 132.2% | 1.4% | 47.8% | HTTP lỗi 0%; rút từ `pidstat`/`mpstat` batch 2026-12-08 |
+| `db-cache-concurrency` | ấm | 3.42 | 6.87 | 11.01 | 477.35 | 122.4% | 1.3% | 46.7% | HTTP lỗi 0%; rút từ `pidstat`/`mpstat` batch 2026-12-08 |
 
 ### 2. API đọc chi tiết món (`GET /api/foods/1`)
 
@@ -139,8 +139,8 @@ Biểu đồ dùng hai trục dọc riêng cho danh sách món và chi tiết m�
 | `db` | N/A | 3.47 | 6.33 | 10.14 | 477.78 | 67.6% | 40.0% | 37.3% | Tương đương (bị chặn trần pacing `0.1s` ở 50 VU) |
 | `db-cache` | lạnh | 2.20 | 4.94 | 11.22 | 481.67 | 46.7% | 1.3% | 20.7% | **p50 -30.2%**, **MySQL CPU 35.9% → 1.3%**, **Host CPU -37.3%** |
 | `db-cache` | ấm | 2.17 | 4.35 | 6.74 | 484.08 | 34.5% | 1.3% | 17.3% | **p50 -31.1%**, **p99 -32.5%**, **Java CPU -42.9%**, **MySQL CPU → 1.3%** |
-| `db-cache-concurrency` | lạnh | 1.90 | 4.08 | 10.77 | 483.42 | chưa thu trong batch | chưa thu trong batch | chưa thu trong batch | HTTP lỗi 0%; source: batch 2026-12-08 |
-| `db-cache-concurrency` | ấm | 1.87 | 3.70 | 5.29 | 485.89 | chưa thu trong batch | chưa thu trong batch | chưa thu trong batch | HTTP lỗi 0%; source: batch 2026-12-08 |
+| `db-cache-concurrency` | lạnh | 1.90 | 4.08 | 10.77 | 483.42 | 46.3% | 1.3% | 20.0% | HTTP lỗi 0%; rút từ `pidstat`/`mpstat` batch 2026-12-08 |
+| `db-cache-concurrency` | ấm | 1.87 | 3.70 | 5.29 | 485.89 | 33.7% | 1.3% | 16.7% | HTTP lỗi 0%; rút từ `pidstat`/`mpstat` batch 2026-12-08 |
 
 ### 3. Checkout đồng thời (`POST /api/orders`, 50 VU cùng đặt 1 món `stock=10`)
 
@@ -210,7 +210,7 @@ Kỳ vọng fixture mỗi lượt: 50 customer riêng, mỗi giỏ một đơn v
 | base (`r1`) | Không đổi app/schema/query (`BASE_COMMIT`) | `510f6415b6af535ceec77213f0b0c7d5082123f7`; schema `eff58721...`; seed `b7d75021...`; foods `0b6fcbfe...` | 4 vCPU (`Xeon 2.20GHz`), 31.35 GiB RAM | Java `21.0.13.1`, MySQL `8.4.13`, k6 `v2.4.0` | Notebook sửa khởi động trực tiếp `mysqld` trên Ubuntu 24.04 và cú pháp CTE `checkout-fixture.sql`; không ảnh hưởng ứng dụng hay dataset |
 | db (`r1`) | Thêm `idx_foods_category_status`, `idx_orders_user_created_id`, `idx_orders_status_created_id`; DTO projection + bỏ query `existsById` dư thừa cho `/api/foods`; gộp fetch `items` đơn hàng | `f45d5b7a793d84574d3594c72057bfc75cc57f37`; schema `5fffcfd9...`; seed `b7d75021...`; foods `0b6fcbfe...`; jar `52459a6c...` | 4 vCPU (`Xeon 2.20GHz`), 31.34–31.39 GiB RAM | Java `21.0.13.1`, MySQL `8.4.13`, k6 `v2.4.0` | Phần cứng và công cụ khớp `base`. Cell 4/5 lưu 3 lượt checkout của `db` dưới `results/base/base-checkout-r1-r1..r3` do biến `MILESTONE` còn nhãn `'base'`, nhưng `environment.txt` xác nhận chạy trên `f45d5b7...` |
 | db-cache (`r1`) | Bật Caffeine cache (`active-foods`, `active-food-details`, `maximumSize=1000`, TTL `5m`, `TransactionAwareCacheManagerProxy`, `@EnableCaching(HIGHEST_PRECEDENCE)`) + evict khi tạo/sửa/xóa món và đặt/hủy đơn; đặt `BYTEME_CHECKOUT_CONCURRENCY_CONTROL=false` khi đo mốc này | `02635a579fb852c894929751167ef0cc393d171d`; schema `9298226e...`; seed `b7d75021...`; foods `0b6fcbfe...`; jar `d1b0fe49...` | 4 vCPU (`Xeon 2.20GHz`), 31.34–31.37 GiB RAM | Java `21.0.13.1`, MySQL `8.4.13`, k6 `v2.4.0` | Phần cứng, seed, dataset và phiên bản công cụ khớp `base` & `db`. Schema đã chứa bảng `checkout_idempotency` nhưng nhánh kiểm soát đồng thời tắt qua flag để tách riêng hiệu quả cache |
-| db-cache-concurrency (`r1`, 2026-12-08 UTC) | Đã đo cold/warm read và checkout đồng thời; 3/3 lượt checkout đạt invariant | `02635a579fb852c894929751167ef0cc393d171d`; schema `9298226e...`; dữ liệu như batch db-cache | 4 vCPU (`Xeon 2.20GHz`), khoảng 31 GiB RAM | Java `21.0.13.1`, MySQL `8.4.13`, k6 `v2.4.0` | `environment.txt` không lưu giá trị cờ concurrency; phân loại milestone theo nguồn gốc thư mục benchmark đã xác nhận |
+| db-cache-concurrency (`r1`, 2026-12-08 UTC) | Đã đo cold/warm read và checkout đồng thời; 3/3 lượt checkout đạt invariant | `02635a579fb852c894929751167ef0cc393d171d`; schema `9298226e...`; jar `46e75367...`; dữ liệu như batch db-cache | 4 vCPU (`Xeon 2.20GHz`), khoảng 31 GiB RAM | Java `21.0.13.1`, MySQL `8.4.13`, k6 `v2.4.0` | `environment.txt` không lưu giá trị cờ concurrency; `application.jar` (`46e75367...`) khác bản `d1b0fe49...` của batch 2026-12-05; phân loại milestone theo nguồn gốc thư mục benchmark đã xác nhận |
 
 ## Nhận định hiện tại
 
