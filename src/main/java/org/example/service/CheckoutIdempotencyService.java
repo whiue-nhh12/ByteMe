@@ -18,7 +18,7 @@ import java.util.HexFormat;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
-// Idempotency-Key for POST /api/orders (docs/phase2/checkout-design.md, "Hợp đồng idempotency checkout").
+// Idempotency-Key for POST /api/orders (team/member-2-checkout/docs/phase2/checkout-design.md, "Hợp đồng idempotency checkout").
 @Service
 @RequiredArgsConstructor
 public class CheckoutIdempotencyService {

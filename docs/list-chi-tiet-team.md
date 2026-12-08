@@ -2,7 +2,7 @@
 
 ByteMe | Phân công nhiệm vụ, đầu ra và tiêu chí nghiệm thu cho nhóm ba thành viên
 
-Tài liệu này thống nhất nhóm sẽ làm gì, ai chịu trách nhiệm, cần bàn giao những gì và dùng bằng chứng nào để xác nhận hoàn thành. Mục tiêu pha 2 là cải thiện hiệu năng đọc thực đơn và tăng độ tin cậy của checkout khi có tải đồng thời, đồng thời giữ kết quả đo có thể kiểm tra và tái lập.
+Pha 2 tập trung cải thiện hiệu năng đọc thực đơn và độ tin cậy của checkout khi có tải đồng thời. Kế hoạch dưới đây phân công người phụ trách, đầu ra và bằng chứng nghiệm thu để kết quả có thể kiểm tra và tái lập.
 
 # 1. Phạm vi và kết quả cần đạt
 

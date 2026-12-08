@@ -3,10 +3,10 @@
 Tài liệu này tổng hợp các vấn đề về thiết kế truy vấn, index và tương tác ORM/Hibernate được phát hiện từ kết quả `EXPLAIN` / `EXPLAIN ANALYZE`, benchmark mốc `base` trên Kaggle, và rà soát mã nguồn Java/Spring Boot.
 
 **Nguồn bằng chứng:**
-* [`explain-foods.txt`](../kaggle/results/phase2/explain/base/explain-foods.txt) (MySQL `8.4.13`, `6.000` món / `5.399` `ACTIVE`)
-* [`explain-orders.txt`](../kaggle/results/phase2/explain/base/explain-orders.txt) (MySQL `8.4.13`, `8` dòng seed)
-* [`bao-cao-ket-qua.md`](../kaggle/results/phase2/bao-cao-ket-qua.md) (Benchmark mốc `base`, 50 VU, 4 vCPU / ~31.35 GiB RAM)
-* [`schema.sql`](../src/main/resources/db/schema.sql) và mã nguồn tầng `repository` / `service` / `entity`
+* [`explain-foods.txt`](../results/phase2/explain/base/explain-foods.txt) (MySQL `8.4.13`, `6.000` món / `5.399` `ACTIVE`)
+* [`explain-orders.txt`](../results/phase2/explain/base/explain-orders.txt) (MySQL `8.4.13`, `8` dòng seed)
+* [`bao-cao-ket-qua.md`](../../../kaggle/results/phase2/bao-cao-ket-qua.md) (Benchmark mốc `base`, 50 VU, 4 vCPU / ~31.35 GiB RAM)
+* [`schema.sql`](../../../src/main/resources/db/schema.sql) và mã nguồn tầng `repository` / `service` / `entity`
 
 ---
 
@@ -14,7 +14,7 @@ Tài liệu này tổng hợp các vấn đề về thiết kế truy vấn, ind
 
 ### A1. Query dư thừa `categoryRepository.existsById` trên mỗi request đọc
 
-* **Vị trí code:** [`FoodService.java`](../src/main/java/org/example/service/FoodService.java#L29-L32) (`getActiveFoods`) và [`FoodService.java`](../src/main/java/org/example/service/FoodService.java#L44-L52) (`searchFoods`).
+* **Vị trí code:** [`FoodService.java`](../../../src/main/java/org/example/service/FoodService.java#L29-L32) (`getActiveFoods`) và [`FoodService.java`](../../../src/main/java/org/example/service/FoodService.java#L44-L52) (`searchFoods`).
   ```java
   if (categoryId != null) requireCategory(categoryId); // Query 1: SELECT ... FROM categories
   return foodRepository.findActive(categoryId)...     // Query 2: SELECT ... FROM foods
@@ -23,7 +23,7 @@ Tài liệu này tổng hợp các vấn đề về thiết kế truy vấn, ind
   * `GET /api/foods?categoryId=1`: median **p50 = `103.09 ms`**, **p95 = `150.68 ms`**, **`241.58 RPS`**, CPU toàn máy bão hòa **`99.2%`–`100%`** (Java `188.4%`, MySQL `184.5%`).
   * `GET /api/foods/1` (chỉ 1 query theo PK, không gọi `requireCategory`): median **p50 = `3.15 ms`**, **`479.59 RPS`**, Host CPU chỉ **`33.0%`** (MySQL `35.9%`).
 * **Giải thích sâu:**
-  Trong [`schema.sql`](../src/main/resources/db/schema.sql#L57), bảng `foods` đã có khóa ngoại `CONSTRAINT fk_foods_category FOREIGN KEY (category_id) REFERENCES categories (id)`. Nếu câu truy vấn `foods` trả về $\ge 1$ món cho `categoryId`, danh mục đó **chắc chắn tồn tại** nhờ toàn vẹn tham chiếu. Việc luôn chạy trước `existsById` làm tăng gấp đôi số round-trip JDBC/MySQL cho 100% request hợp lệ. Chỉ khi `foods` trả về danh sách rỗng mới cần kiểm tra `requireCategory` để phân biệt "danh mục tồn tại nhưng chưa có món active" (`200 []`) và "danh mục không tồn tại" (`404 CATEGORY_NOT_FOUND`).
+  Trong [`schema.sql`](../../../src/main/resources/db/schema.sql#L57), bảng `foods` đã có khóa ngoại `CONSTRAINT fk_foods_category FOREIGN KEY (category_id) REFERENCES categories (id)`. Nếu câu truy vấn `foods` trả về $\ge 1$ món cho `categoryId`, danh mục đó **chắc chắn tồn tại** nhờ toàn vẹn tham chiếu. Việc luôn chạy trước `existsById` làm tăng gấp đôi số round-trip JDBC/MySQL cho 100% request hợp lệ. Chỉ khi `foods` trả về danh sách rỗng mới cần kiểm tra `requireCategory` để phân biệt "danh mục tồn tại nhưng chưa có món active" (`200 []`) và "danh mục không tồn tại" (`404 CATEGORY_NOT_FOUND`).
 
 ---
 
@@ -51,18 +51,18 @@ Tài liệu này tổng hợp các vấn đề về thiết kế truy vấn, ind
 
 ### A3. Catch-all JPQL `(:categoryId is null or f.categoryId = :categoryId)`
 
-* **Vị trí code:** [`FoodRepository.java`](../src/main/java/org/example/repository/FoodRepository.java#L10-L22) (`findActive` và `searchActive`).
+* **Vị trí code:** [`FoodRepository.java`](../../../src/main/java/org/example/repository/FoodRepository.java#L10-L22) (`findActive` và `searchActive`).
   ```sql
   where f.status = 'ACTIVE' and (:categoryId is null or f.categoryId = :categoryId)
   ```
 * **Giải thích sâu:**
-  Trong [`explain-foods.sql`](../kaggle/benchmark/explain-foods.sql#L16), script phải tự thay bằng hằng số (`NULL IS NULL` và `1 IS NULL`) để mô phỏng. Nhưng khi chạy thật qua PreparedStatement (`? IS NULL OR f.category_id = ?`), một mẫu câu SQL phải gánh 2 kế hoạch truy vấn hoàn toàn khác nhau (quét toàn bảng vs lọc theo 1 category). Khi có thêm index mới, optimizer dễ chọn plan kém ổn định hơn so với việc tách thành 2 câu query tĩnh riêng biệt.
+  Trong [`explain-foods.sql`](../../../kaggle/benchmark/explain-foods.sql#L16), script phải tự thay bằng hằng số (`NULL IS NULL` và `1 IS NULL`) để mô phỏng. Nhưng khi chạy thật qua PreparedStatement (`? IS NULL OR f.category_id = ?`), một mẫu câu SQL phải gánh 2 kế hoạch truy vấn hoàn toàn khác nhau (quét toàn bảng vs lọc theo 1 category). Khi có thêm index mới, optimizer dễ chọn plan kém ổn định hơn so với việc tách thành 2 câu query tĩnh riêng biệt.
 
 ---
 
 ### A4. Overhead Entity Hydration & `PersistenceContext` cho 901 dòng/request
 
-* **Vị trí code:** [`FoodRepository.java`](../src/main/java/org/example/repository/FoodRepository.java#L14) trả về `List<Food>` (`@Entity`), rồi [`FoodService.java`](../src/main/java/org/example/service/FoodService.java#L31) map `.stream().map(FoodDto::fromEntity).toList()`.
+* **Vị trí code:** [`FoodRepository.java`](../../../src/main/java/org/example/repository/FoodRepository.java#L14) trả về `List<Food>` (`@Entity`), rồi [`FoodService.java`](../../../src/main/java/org/example/service/FoodService.java#L31) map `.stream().map(FoodDto::fromEntity).toList()`.
 * **Bằng chứng benchmark:** Ở `GET /api/foods?categoryId=1`, **Java CPU đạt `188.4%` (peak `216.8%`)** trên thang 400% (4 vCPU), RSS ~`1703 MiB`.
 * **Giải thích sâu:**
   Mỗi request đọc 901 món, Hibernate phải cấp phát 901 `@Entity Food` và đăng ký 901 entry/snapshot trạng thái ban đầu vào `PersistenceContext` (Session cấp 1), rồi code Java mới chuyển đổi tiếp sang 901 `record FoodDto` trước khi Garbage Collector thu hồi 901 entity rác. Nếu dùng JPQL DTO Projection (`select new org.example.dto.FoodDto(...)`), Hibernate đọc thẳng từ `ResultSet` vào immutable `FoodDto` và bỏ qua hoàn toàn `PersistenceContext`.
@@ -72,9 +72,9 @@ Tài liệu này tổng hợp các vấn đề về thiết kế truy vấn, ind
 ### A5. `LOWER(...)` dư thừa trong `searchActive` & giới hạn B-Tree với `LIKE '%...%'`
 
 * **Vị trí code & schema:**
-  * [`schema.sql`](../src/main/resources/db/schema.sql#L3): `SET NAMES utf8mb4 COLLATE utf8mb4_0900_as_ci;` (`_ci` = Case-Insensitive).
-  * [`FoodRepository.java`](../src/main/java/org/example/repository/FoodRepository.java#L19-L20): `lower(f.name) like lower(concat('%', :keyword, '%'))`.
-  * [`explain-foods.txt`](../kaggle/results/phase2/explain/base/explain-foods.txt#L22): `"attached_condition": "... ((lower(starter.f.name) like <cache>(lower('%pho%')) escape '!') or (lower(starter.f.description) like ...))"`.
+  * [`schema.sql`](../../../src/main/resources/db/schema.sql#L3): `SET NAMES utf8mb4 COLLATE utf8mb4_0900_as_ci;` (`_ci` = Case-Insensitive).
+  * [`FoodRepository.java`](../../../src/main/java/org/example/repository/FoodRepository.java#L19-L20): `lower(f.name) like lower(concat('%', :keyword, '%'))`.
+  * [`explain-foods.txt`](../results/phase2/explain/base/explain-foods.txt#L22): `"attached_condition": "... ((lower(starter.f.name) like <cache>(lower('%pho%')) escape '!') or (lower(starter.f.description) like ...))"`.
 * **Giải thích sâu:**
   Collation `utf8mb4_0900_as_ci` đã so sánh không phân biệt hoa/thường sẵn ở mức MySQL. Việc bọc thêm `LOWER()` buộc MySQL chạy hàm chuyển chữ thường trên cột `name` và `description` (`TEXT`) của từng dòng ứng viên. Ngoài ra, wildcard `%` ở đầu chuỗi (`%pho%`) làm B-Tree trên `uq_foods_name` không thể seek.
 
@@ -98,10 +98,10 @@ Tài liệu này tổng hợp các vấn đề về thiết kế truy vấn, ind
 ### B1. Lỗi N+1 query nghiêm trọng khi phân trang `GET /api/orders`
 
 * **Vị trí code:**
-  * [`Order.java`](../src/main/java/org/example/entity/Order.java#L71-L74): `@OneToMany(mappedBy = "order", cascade = CascadeType.ALL)` mặc định là `FetchType.LAZY`, không có `@BatchSize`.
-  * [`application.yml`](../src/main/resources/application.yml#L18-L23): Không cấu hình `hibernate.default_batch_fetch_size`.
-  * [`OrderService.java`](../src/main/java/org/example/service/OrderService.java#L84-L86): `orders.findPage(...)` chỉ load `Order`, sau đó gọi `.map(OrderDto::fromEntity)`.
-  * [`OrderDto.java`](../src/main/java/org/example/dto/OrderDto.java#L19): `order.getItems().stream()...` kích hoạt lazy-load cho từng đơn.
+  * [`Order.java`](../../../src/main/java/org/example/entity/Order.java#L71-L74): `@OneToMany(mappedBy = "order", cascade = CascadeType.ALL)` mặc định là `FetchType.LAZY`, không có `@BatchSize`.
+  * [`application.yml`](../../../src/main/resources/application.yml#L18-L23): Không cấu hình `hibernate.default_batch_fetch_size`.
+  * [`OrderService.java`](../../../src/main/java/org/example/service/OrderService.java#L84-L86): `orders.findPage(...)` chỉ load `Order`, sau đó gọi `.map(OrderDto::fromEntity)`.
+  * [`OrderDto.java`](../../../src/main/java/org/example/dto/OrderDto.java#L19): `order.getItems().stream()...` kích hoạt lazy-load cho từng đơn.
 * **Giải thích sâu:**
   * Với `size = 20` (mặc định): 1 HTTP request phát sinh `1 (orders) + 20 (order_items) + 1 (count) = 22 câu SQL`.
   * Với `size = 100` (tối đa): phát sinh tới **102 câu SQL** cho 1 HTTP request.
@@ -130,8 +130,8 @@ Tài liệu này tổng hợp các vấn đề về thiết kế truy vấn, ind
 ### B3. `using_filesort` ở lịch sử đơn Customer + predicate thừa `IN (6 statuses)`
 
 * **Vị trí code & bằng chứng `EXPLAIN` (`explain-orders.txt`):**
-  * [`OrderService.java`](../src/main/java/org/example/service/OrderService.java#L80): Khi customer không truyền `status`, code gán `statuses = List.of(OrderStatus.values())` (đưa cả 6 enum vào `IN`).
-  * Plan ở [`explain-orders.txt`](../kaggle/results/phase2/explain/base/explain-orders.txt#L14-L16):
+  * [`OrderService.java`](../../../src/main/java/org/example/service/OrderService.java#L80): Khi customer không truyền `status`, code gán `statuses = List.of(OrderStatus.values())` (đưa cả 6 enum vào `IN`).
+  * Plan ở [`explain-orders.txt`](../results/phase2/explain/base/explain-orders.txt#L14-L16):
     ```text
     JSON: "access_type": "ref", "key": "fk_orders_user", "using_filesort": true
     "attached_condition": "(`starter`.`o`.`status` in ('PENDING','CONFIRMED','PROCESSING','SHIPPING','COMPLETED','CANCELLED'))"
@@ -150,7 +150,7 @@ Tài liệu này tổng hợp các vấn đề về thiết kế truy vấn, ind
 
 ### B4. Luôn chạy `countMatching` dư thừa khi phân trang
 
-* **Vị trí code:** [`OrderService.java`](../src/main/java/org/example/service/OrderService.java#L84-L86)
+* **Vị trí code:** [`OrderService.java`](../../../src/main/java/org/example/service/OrderService.java#L84-L86)
   ```java
   List<OrderDto> content = orders.findPage(...).stream().map(OrderDto::fromEntity).toList();
   return new OrderPage(content, page, size, orders.countMatching(ownerId, statuses, type));
@@ -162,29 +162,29 @@ Tài liệu này tổng hợp các vấn đề về thiết kế truy vấn, ind
 
 ### B5. Hạn chế của dữ liệu `orders` khi chạy EXPLAIN hiện tại
 
-Tại [`explain-orders.txt`](../kaggle/results/phase2/explain/base/explain-orders.txt#L7-L8), bảng `orders` chỉ có **`8` dòng**. Ở quy mô quá nhỏ, MySQL optimizer thường chọn `Table scan` thay vì index vì đọc 1 page dữ liệu rẻ hơn nhảy B-Tree. Do đó, các điểm B1–B4 là lỗi cấu trúc đã xác định rõ từ schema/code/plan, nhưng khi thêm index mới cho `orders` cần sinh thêm dữ liệu thử nghiệm lớn (ví dụ 20.000+ đơn) để chạy lại `EXPLAIN ANALYZE` kiểm chứng.
+Tại [`explain-orders.txt`](../results/phase2/explain/base/explain-orders.txt#L7-L8), bảng `orders` chỉ có **`8` dòng**. Ở quy mô quá nhỏ, MySQL optimizer thường chọn `Table scan` thay vì index vì đọc 1 page dữ liệu rẻ hơn nhảy B-Tree. Do đó, các điểm B1–B4 là lỗi cấu trúc đã xác định rõ từ schema/code/plan, nhưng khi thêm index mới cho `orders` cần sinh thêm dữ liệu thử nghiệm lớn (ví dụ 20.000+ đơn) để chạy lại `EXPLAIN ANALYZE` kiểm chứng.
 
 ---
 
 ## Nhóm C: Các vấn đề phụ khác (`carts`, Hibernate config & Concurrency)
 
 1. **`CartService` (`carts` & `cart_items`):**
-   * [`CartService.java`](../src/main/java/org/example/service/CartService.java#L109-L116): `getCart` load `Cart` rồi lazy-load `cart_items` (2 query), và vẫn gọi `foodService.findByIds(emptyList)` khi giỏ rỗng.
-   * `clearCart` ([`CartService.java`](../src/main/java/org/example/service/CartService.java#L102-L107)): `cart.getItems().clear()` khiến Hibernate xóa từng `cart_item` bằng N câu `DELETE` riêng lẻ thay vì 1 bulk `DELETE`.
-2. **Thiếu cấu hình tối ưu Hibernate trong [`application.yml`](../src/main/resources/application.yml#L18-L23):**
+   * [`CartService.java`](../../../src/main/java/org/example/service/CartService.java#L109-L116): `getCart` load `Cart` rồi lazy-load `cart_items` (2 query), và vẫn gọi `foodService.findByIds(emptyList)` khi giỏ rỗng.
+   * `clearCart` ([`CartService.java`](../../../src/main/java/org/example/service/CartService.java#L102-L107)): `cart.getItems().clear()` khiến Hibernate xóa từng `cart_item` bằng N câu `DELETE` riêng lẻ thay vì 1 bulk `DELETE`.
+2. **Thiếu cấu hình tối ưu Hibernate trong [`application.yml`](../../../src/main/resources/application.yml#L18-L23):**
    Chưa bật `hibernate.default_batch_fetch_size`, `hibernate.jdbc.batch_size`, `hibernate.order_inserts`, `hibernate.order_updates`, `hibernate.query.in_clause_parameter_padding`.
 3. **Lỗi đồng thời ở Checkout (`POST /api/orders`) — thuộc phạm vi mốc `db-cache-concurrency`:**
-   * [`FoodService.java`](../src/main/java/org/example/service/FoodService.java#L117-L125) dùng mô hình đọc-trước-ghi-sau (`findById` → kiểm tra `stockQuantity` trong Java → trừ tồn kho khi flush).
-   * Bằng chứng tại [`bao-cao-ket-qua.md`](../kaggle/results/phase2/bao-cao-ket-qua.md#L84-L86): khi 50 VU cùng checkout món `id = 1` (`stock = 10`), có tới **48–49/50 request thất bại vì InnoDB Deadlock `SQL Error: 1213`** và xảy ra **Lost Update** ở lượt 1 (`2` đơn `201` nhưng `final_stock = 9` thay vì `8`).
+   * [`FoodService.java`](../../../src/main/java/org/example/service/FoodService.java#L117-L125) dùng mô hình đọc-trước-ghi-sau (`findById` → kiểm tra `stockQuantity` trong Java → trừ tồn kho khi flush).
+   * Bằng chứng tại [`bao-cao-ket-qua.md`](../../../kaggle/results/phase2/bao-cao-ket-qua.md#L84-L86): khi 50 VU cùng checkout món `id = 1` (`stock = 10`), có tới **48–49/50 request thất bại vì InnoDB Deadlock `SQL Error: 1213`** và xảy ra **Lost Update** ở lượt 1 (`2` đơn `201` nhưng `final_stock = 9` thay vì `8`).
 
 ---
 
 ## Đề xuất phương án cải thiện (Mốc `db`)
 
 Mọi thay đổi dưới đây tuân thủ 4 ràng buộc cứng của dự án:
-1. **Giữ nguyên API contract:** Pass [`validate-foods.py`](../kaggle/benchmark/validate-foods.py) (trả toàn bộ món `ACTIVE` sắp theo `id ASC`, chưa đổi sang phân trang bắt buộc).
-2. **Tuân thủ kiến trúc:** Pass [`ArchitectureTest.java`](../src/test/java/org/example/ArchitectureTest.java) (tầng `service` không import `spring-data`, `jakarta.persistence`, `hibernate`, `java.sql`; mọi thao tác ORM gói trong `repository`).
-3. **Schema idempotent:** Pass [`DatabaseDesignTests.java`](../src/test/java/org/example/DatabaseDesignTests.java) (chạy lại `schema.sql` không lỗi và không đổi dữ liệu).
+1. **Giữ nguyên API contract:** Pass [`validate-foods.py`](../../../kaggle/benchmark/validate-foods.py) (trả toàn bộ món `ACTIVE` sắp theo `id ASC`, chưa đổi sang phân trang bắt buộc).
+2. **Tuân thủ kiến trúc:** Pass [`ArchitectureTest.java`](../../../src/test/java/org/example/ArchitectureTest.java) (tầng `service` không import `spring-data`, `jakarta.persistence`, `hibernate`, `java.sql`; mọi thao tác ORM gói trong `repository`).
+3. **Schema idempotent:** Pass [`DatabaseDesignTests.java`](../../../src/test/java/org/example/DatabaseDesignTests.java) (chạy lại `schema.sql` không lỗi và không đổi dữ liệu).
 4. **Không đổi thông số hạ tầng đã đóng băng:** Giữ nguyên Hikari `50`, Tomcat `200`, JVM `-Xms2g -Xmx6g` để so sánh công bằng với mốc `base`.
 
 ---
@@ -192,7 +192,7 @@ Mọi thay đổi dưới đây tuân thủ 4 ràng buộc cứng của dự án
 ### 1. Phương án cho Nhóm A (`foods`) — Ưu tiên cao nhất
 
 #### A1. Bỏ query dư `categoryRepository.existsById` trên happy path
-* **File sửa:** [`FoodService.java`](../src/main/java/org/example/service/FoodService.java) (`getActiveFoods` và `searchFoods`).
+* **File sửa:** [`FoodService.java`](../../../src/main/java/org/example/service/FoodService.java) (`getActiveFoods` và `searchFoods`).
 * **Cách làm:** Truy vấn `foods` trước; chỉ gọi `requireCategory(categoryId)` khi kết quả trả về rỗng để phân biệt `404 CATEGORY_NOT_FOUND` với `200 []`:
   ```java
   List<FoodDto> result = (categoryId == null)
@@ -206,7 +206,7 @@ Mọi thay đổi dưới đây tuân thủ 4 ràng buộc cứng của dự án
 * **Tác động:** Giảm ngay **50% số câu SQL/request** trên `GET /api/foods?categoryId=1`.
 
 #### A2 & A6. Thêm composite index cho bảng `foods`
-* **File sửa:** [`schema.sql`](../src/main/resources/db/schema.sql#L44-L58).
+* **File sửa:** [`schema.sql`](../../../src/main/resources/db/schema.sql#L44-L58).
 * **Cách làm:**
   ```sql
   KEY `idx_foods_category_status` (`category_id`, `status`)
@@ -216,7 +216,7 @@ Mọi thay đổi dưới đây tuân thủ 4 ràng buộc cứng của dự án
 * **Với A6 (`GET /api/foods` không có `categoryId`):** Thử nghiệm `KEY idx_foods_status (status)` bằng `EXPLAIN ANALYZE` trên bộ 6.000 dòng trước khi quyết định giữ. Vì 90% bảng là `ACTIVE`, chỉ giữ nếu MySQL thực sự chọn và giảm thời gian thực thi.
 
 #### A3 & A4. Tách catch-all JPQL & dùng DTO Projection
-* **File sửa:** [`FoodRepository.java`](../src/main/java/org/example/repository/FoodRepository.java).
+* **File sửa:** [`FoodRepository.java`](../../../src/main/java/org/example/repository/FoodRepository.java).
 * **Cách làm:**
   * Tách `findActive(Long categoryId)` thành 2 method chuyên biệt trả thẳng `FoodDto` qua constructor expression:
     ```java
@@ -243,7 +243,7 @@ Mọi thay đổi dưới đây tuân thủ 4 ràng buộc cứng của dự án
 ### 2. Phương án cho Nhóm B (`orders` & `order_items`)
 
 #### B1. Triệt tiêu N+1 query bằng 2-step fetch
-* **File sửa:** [`OrderRepository.java`](../src/main/java/org/example/repository/OrderRepository.java), [`OrderService.java`](../src/main/java/org/example/service/OrderService.java).
+* **File sửa:** [`OrderRepository.java`](../../../src/main/java/org/example/repository/OrderRepository.java), [`OrderService.java`](../../../src/main/java/org/example/service/OrderService.java).
 * **Cách làm:** Gói gọn trong tầng `repository` (tuân thủ `ArchitectureTest`, tránh cảnh báo `HHH90003004`):
   1. Bước 1: Query chỉ lấy `List<Long> ids` của trang hiện tại (`ORDER BY o.createdAt DESC, o.id DESC`, `LIMIT/OFFSET`).
   2. Bước 2: Nếu `ids` không rỗng, chạy `select distinct o from Order o left join fetch o.items where o.id in :ids order by o.createdAt desc, o.id desc`.
@@ -251,7 +251,7 @@ Mọi thay đổi dưới đây tuân thủ 4 ràng buộc cứng của dự án
 * **Tác động:** Giảm từ **22–102 câu SQL** xuống còn **2–3 câu SQL** cho mỗi request phân trang `GET /api/orders`.
 
 #### B2 & B3. Thêm composite index cho `orders` & bỏ `status IN (all 6)`
-* **File sửa:** [`schema.sql`](../src/main/resources/db/schema.sql#L83-L103), [`OrderService.java`](../src/main/java/org/example/service/OrderService.java), [`OrderRepository.java`](../src/main/java/org/example/repository/OrderRepository.java).
+* **File sửa:** [`schema.sql`](../../../src/main/resources/db/schema.sql#L83-L103), [`OrderService.java`](../../../src/main/java/org/example/service/OrderService.java), [`OrderRepository.java`](../../../src/main/java/org/example/repository/OrderRepository.java).
 * **Index đề xuất:**
   ```sql
   KEY `idx_orders_user_created_id` (`user_id`, `created_at` DESC, `id` DESC),
@@ -263,7 +263,7 @@ Mọi thay đổi dưới đây tuân thủ 4 ràng buộc cứng của dự án
 * **Sửa query:** Khi customer không truyền `status`, truyền `null` thay vì `List.of(OrderStatus.values())` và tách điều kiện truy vấn động trong `OrderRepository` để không sinh predicate `IN (6 statuses)` thừa.
 
 #### B4. Bỏ `countMatching` khi đã xác định được tổng số dòng
-* **File sửa:** [`OrderService.java`](../src/main/java/org/example/service/OrderService.java#L84-L86).
+* **File sửa:** [`OrderService.java`](../../../src/main/java/org/example/service/OrderService.java#L84-L86).
 * **Cách làm:**
   * Nếu `page == 0 && content.size() < size` → `totalElements = content.size()`.
   * Nếu `page > 0 && !content.isEmpty() && content.size() < size` → `totalElements = (long) page * size + content.size()`.
@@ -279,8 +279,8 @@ Mọi thay đổi dưới đây tuân thủ 4 ràng buộc cứng của dự án
 * **`CartRepository` / `CartService`:**
   * Thêm `findByUserIdWithItems` (`left join fetch c.items`) để gộp query `carts` + `cart_items`.
   * Short-circuit `if (cart.getItems().isEmpty()) return new CartDto(cart.getId(), cart.getUserId(), List.of());` trong `toCartDto` để không gọi `foodService.findByIds(List.of())`.
-  * Cân nhắc bulk delete `cart_items` theo `cart_id` trong `clearCart` (đảm bảo giữ pass toàn bộ test rollback & timestamp ở [`OrderIntegrationTest.java`](../src/test/java/org/example/OrderIntegrationTest.java)).
-* **Cấu hình Hibernate trong [`application.yml`](../src/main/resources/application.yml#L18-L23):**
+  * Cân nhắc bulk delete `cart_items` theo `cart_id` trong `clearCart` (đảm bảo giữ pass toàn bộ test rollback & timestamp ở [`OrderIntegrationTest.java`](../../../src/test/java/org/example/OrderIntegrationTest.java)).
+* **Cấu hình Hibernate trong [`application.yml`](../../../src/main/resources/application.yml#L18-L23):**
   ```yaml
   spring:
     jpa:
@@ -304,13 +304,13 @@ Mọi thay đổi dưới đây tuân thủ 4 ràng buộc cứng của dự án
 
 ### 5. Quy trình kiểm chứng sau khi triển khai mốc `db`
 
-1. **Đối chiếu SQL thật của Hibernate:** Bật `logging.level.org.hibernate.SQL=DEBUG` cục bộ khi chạy test để xác nhận câu SQL sinh ra, sau đó cập nhật [`explain-foods.sql`](../kaggle/benchmark/explain-foods.sql) và [`explain-orders.sql`](../kaggle/benchmark/explain-orders.sql) cho khớp truy vấn mới.
+1. **Đối chiếu SQL thật của Hibernate:** Bật `logging.level.org.hibernate.SQL=DEBUG` cục bộ khi chạy test để xác nhận câu SQL sinh ra, sau đó cập nhật [`explain-foods.sql`](../../../kaggle/benchmark/explain-foods.sql) và [`explain-orders.sql`](../../../kaggle/benchmark/explain-orders.sql) cho khớp truy vấn mới.
 2. **Chạy toàn bộ Test Suite:** `ArchitectureTest`, `DatabaseDesignTests`, `FoodServiceTest`, `OrderServiceTest`, `OrderIntegrationTest`, `FoodCartSecurityTest`.
 3. **Kiểm chứng `EXPLAIN ANALYZE`:**
    * `foods` (`categoryId = 1`): dùng `idx_foods_category_status`, `rows_examined` giảm từ `1.001` → `901`, không còn bước lọc `status` sau lookup PK.
    * `orders` (trên DB test nhiều đơn): customer history hết `filesort`, lọc 1 status hết `ALL` scan.
-   * Lưu raw output vào `kaggle/results/phase2/explain/db/`.
-4. **Chạy benchmark mốc `db` trên Kaggle:** Chạy `validate-foods.py` PASS, đo đủ 3 lượt `GET /api/foods?categoryId=1` và 3 lượt `GET /api/foods/1`, cập nhật số liệu vào [`bao-cao-ket-qua.md`](../kaggle/results/phase2/bao-cao-ket-qua.md).
+   * Lưu raw output vào `team/member-1-db/results/phase2/explain/db/`.
+4. **Chạy benchmark mốc `db` trên Kaggle:** Chạy `validate-foods.py` PASS, đo đủ 3 lượt `GET /api/foods?categoryId=1` và 3 lượt `GET /api/foods/1`, cập nhật số liệu vào [`bao-cao-ket-qua.md`](../../../kaggle/results/phase2/bao-cao-ket-qua.md).
 
 > [!NOTE]
 > **Kỳ vọng thực tế cho mốc `db`:** CPU MySQL và số lượng SQL query sẽ giảm rõ rệt nhờ bỏ `existsById`, thêm `idx_foods_category_status` và DTO projection. Tuy nhiên, vì `GET /api/foods?categoryId=1` vẫn trả JSON **901 món** mỗi response, chi phí serialize JSON + truyền tải vẫn sẽ là trần hiệu năng chính của mốc `db` — bước nhảy lớn tiếp theo sẽ đến ở mốc **`db-cache`**.

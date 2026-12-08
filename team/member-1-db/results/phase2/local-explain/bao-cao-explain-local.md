@@ -14,7 +14,7 @@ Báo cáo ghi lại query plans trên MySQL local để nhóm dùng khi xem xét
 | Orders | 8 dòng |
 | Output gốc món | [`explain-foods.txt`](explain-foods.txt) |
 | Output gốc đơn | [`explain-orders.txt`](explain-orders.txt) |
-| SQL đã chạy | [`explain-foods.sql`](../../../benchmark/explain-foods.sql), [`explain-orders.sql`](../../../benchmark/explain-orders.sql) |
+| SQL đã chạy | [`explain-foods.sql`](../../../../../kaggle/benchmark/explain-foods.sql), [`explain-orders.sql`](../../../../../kaggle/benchmark/explain-orders.sql) |
 
 > Dữ liệu rất nhỏ. Estimates, lựa chọn index và thời gian `actual time` có thể đổi đáng kể trên dữ liệu lớn hơn. Không dùng thời gian local này để so sánh các mốc tối ưu.
 
@@ -42,7 +42,7 @@ where f.status = 'ACTIVE'
 order by f.id
 ```
 
-Chi tiết dùng `JpaRepository.findById(id)`; sau đó `FoodService` kiểm tra `status == ACTIVE` và trả 404 nếu không active. Nguồn: [FoodRepository.java](../../../../src/main/java/org/example/repository/FoodRepository.java), [FoodService.java](../../../../src/main/java/org/example/service/FoodService.java).
+Chi tiết dùng `JpaRepository.findById(id)`; sau đó `FoodService` kiểm tra `status == ACTIVE` và trả 404 nếu không active. Nguồn: [FoodRepository.java](../../../../../src/main/java/org/example/repository/FoodRepository.java), [FoodService.java](../../../../../src/main/java/org/example/service/FoodService.java).
 
 ### Plan và kết quả
 
@@ -77,7 +77,7 @@ where (:userId is null or o.userId = :userId)
 order by o.createdAt desc, o.id desc
 ```
 
-`OrderService.list` dùng `userId` cho customer. Employee mặc định truy vấn các status `PENDING`, `CONFIRMED`, `PROCESSING`, `SHIPPING`. Trang mặc định có 20 dòng. Nguồn: [OrderRepository.java](../../../../src/main/java/org/example/repository/OrderRepository.java), [OrderService.java](../../../../src/main/java/org/example/service/OrderService.java).
+`OrderService.list` dùng `userId` cho customer. Employee mặc định truy vấn các status `PENDING`, `CONFIRMED`, `PROCESSING`, `SHIPPING`. Trang mặc định có 20 dòng. Nguồn: [OrderRepository.java](../../../../../src/main/java/org/example/repository/OrderRepository.java), [OrderService.java](../../../../../src/main/java/org/example/service/OrderService.java).
 
 SQL EXPLAIN đã thay bind parameters bằng giá trị cụ thể để mô phỏng employee queue và customer `user_id=4`; đây chưa phải SQL đã capture từ Hibernate. `countMatching` là query riêng và chưa có plan trong output này.
 

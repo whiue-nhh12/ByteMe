@@ -26,7 +26,7 @@ Cell 1 dừng backend cũ, tạo lại database tạm `starter`, nạp schema c�
 
 ## Cấu hình tải cố định
 
-- Java 21, MySQL 8.4, k6 cài trong Kaggle.
+- Java 21, MySQL 8.4 LTS, k6 cài trong Kaggle. Notebook đặt server và database về `utf8mb4`/`utf8mb4_0900_as_ci`, transaction isolation `REPEATABLE-READ`, rồi kiểm tra các giá trị thực tế cùng `SELECT VERSION()` trước khi chạy.
 - Mục tiêu Kaggle CPU là 4 vCPU / khoảng 30 GB RAM. Notebook lưu cấu hình thực tế từng lượt; không gộp số liệu nếu phần cứng thực tế khác.
 - JVM `-Xms2g -Xmx6g`, HikariCP 50, Tomcat 200.
 - Đọc: 50 VU, pacing 100 ms, warm-up 2 phút, đo 5 phút, cooldown 2 phút; mỗi endpoint ba lượt tuần tự.
@@ -82,4 +82,4 @@ Mỗi món nóng có tồn kho 300, nhỏ hơn nhu cầu, để buộc tranh ch�
 
   Sau đó chạy lại với `BYTEME_CHECKOUT_CONCURRENCY_CONTROL=true docker compose up -d` và `--runs B`. `compose.yaml` đã truyền cờ này vào backend, mặc định là `true`.
 
-**Đầu ra:** `ab-report.md` (bảng so sánh A/B kèm kết luận ĐẠT/KHÔNG ĐẠT), `ab-report.json`, `k6-A.json`, `k6-B.json`, `server-*.log`. Bảng gồm: số request, số đơn, tồn kho đầu/cuối, oversell, đơn trùng, hoàn kho trùng, lệch tồn kho, số 409 CONCURRENT_UPDATE (deadlock/hết thời gian chờ khóa), số 5xx, checkout P50/P95/P99 và RPS. Sao chép `ab-report.md` vào `kaggle/results/phase2-checkout-ab/` để đưa vào báo cáo.
+**Đầu ra:** `ab-report.md` (bảng so sánh A/B kèm kết luận ĐẠT/KHÔNG ĐẠT), `ab-report.json`, `k6-A.json`, `k6-B.json`, `server-*.log`. Bảng gồm: số request, số đơn, tồn kho đầu/cuối, oversell, đơn trùng, hoàn kho trùng, lệch tồn kho, số 409 CONCURRENT_UPDATE (deadlock/hết thời gian chờ khóa), số 5xx, checkout P50/P95/P99 và RPS. Sao chép `ab-report.md` vào `team/member-2-checkout/results/phase2-checkout-ab/` để đưa vào báo cáo.

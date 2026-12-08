@@ -53,7 +53,7 @@ grep -Fx 'customers=50;carts=50;items=50;stock=10' "$OUT/fixture-preflight.txt" 
   java -version 2>&1 | sed 's/^/java=/' || true
   k6 version 2>&1 | sed 's/^/k6=/'
   mysql --version 2>&1 | sed 's/^/mysql_client=/' || true
-  MYSQL_PWD="$DB_PASSWORD" mysql --protocol=TCP -h "$DB_HOST" -u "$DB_USERNAME" "$DB_NAME" -N -e "SELECT CONCAT('mysql_server=', VERSION());" 2>&1 || true
+  MYSQL_PWD="$DB_PASSWORD" mysql --protocol=TCP -h "$DB_HOST" -u "$DB_USERNAME" "$DB_NAME" -N -e "SELECT CONCAT('mysql_server=', VERSION(), ',server_charset=', @@global.character_set_server, ',server_collation=', @@global.collation_server, ',database_charset=', @@character_set_database, ',database_collation=', @@collation_database, ',transaction_isolation=', @@transaction_isolation, ',session_timezone=', @@session.time_zone); SELECT CONCAT('non_innodb_tables=', COUNT(*)) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_type='BASE TABLE' AND engine <> 'InnoDB';" 2>&1 || true
   lscpu 2>&1
   free -h 2>&1
   sha256sum "$SCHEMA_FILE" "$SEED_FILE" "$BENCHMARK_DIR/benchmark.yaml" "$BENCHMARK_DIR/checkout.js" "$BENCHMARK_DIR/run-checkout.sh" "$BENCHMARK_DIR/checkout-fixture.sql" "$BENCHMARK_DIR/checkout-audit.sql" 2>&1 || true

@@ -67,7 +67,7 @@ flowchart TB
 
     Security --> Controllers
 
-    DB[("MySQL 8.4: users, categories, foods, carts, cart_items, orders, order_items")]
+    DB[("MySQL 8.4.13: users, categories, foods, carts, cart_items, orders, order_items")]
     Repositories --> DB
 ```
 
@@ -140,7 +140,7 @@ Giá và tổng tiền do server tính từ dữ liệu món đọc trong transa
 
 Giỏ được tạo ở lần thêm món đầu tiên (`addToCart`). `GET /api/cart` khi chưa có giỏ trả `200` với `id: null`, `items: []` và không ghi gì vào database. Sửa/xóa dòng giỏ khi chưa có giỏ trả `404 CART_ITEM_NOT_FOUND`.
 
-Checkout và các thao tác ghi giỏ dùng chung khóa hàng `users`, kể cả lần đầu tạo giỏ. Admin lấy khóa ghi hàng `foods` trước khi đọc để sửa hoặc ngừng bán món. Khi admin truyền `stockQuantity`, giá trị đó là mức tồn kho tuyệt đối tại thời điểm cập nhật. MySQL có thể vẫn báo tranh chấp khóa và ứng dụng trả `409 CONCURRENT_UPDATE`. Xem [khảo sát trước cải tiến](phase2/checkout-before.md) để đối chiếu hành vi Pha 1.
+Checkout và các thao tác ghi giỏ dùng chung khóa hàng `users`, kể cả lần đầu tạo giỏ. Admin lấy khóa ghi hàng `foods` trước khi đọc để sửa hoặc ngừng bán món. Khi admin truyền `stockQuantity`, giá trị đó là mức tồn kho tuyệt đối tại thời điểm cập nhật. MySQL có thể vẫn báo tranh chấp khóa và ứng dụng trả `409 CONCURRENT_UPDATE`. Xem [khảo sát trước cải tiến](../team/member-2-checkout/docs/phase2/checkout-before.md) để đối chiếu hành vi Pha 1.
 
 ## Sequence hủy đơn (UC15, UC17)
 

@@ -12,6 +12,12 @@ runtime:
   historical_ram_gib: 30
   java_major: 21
   mysql_major_minor: "8.4"
+  mysql_default_charset: utf8mb4
+  mysql_default_collation: utf8mb4_0900_as_ci
+  mysql_transaction_isolation: REPEATABLE-READ
+  mysql_storage_engine: InnoDB
+  mysql_session_timezone: "+00:00"
+  mysql_version_query: SELECT VERSION()
   k6_version: capture_at_first_run_and_reuse
   backend:
     spring_boot: 3.5.16
@@ -113,4 +119,4 @@ artifacts:
     - host-mpstat.txt
     - host-vmstat.txt
     - environment.txt
-  explain_directory: kaggle/results/phase2/explain/<milestone>/
+  explain_directory: team/member-1-db/results/phase2/explain/<milestone>/

@@ -1,6 +1,14 @@
 # Database ByteMe
 
-MySQL 8.4/InnoDB cho [UC01–UC18](Project%20KTPM.md), phục vụ một nhà hàng.
+MySQL 8.4 LTS/InnoDB cho [UC01–UC18](Project%20KTPM.md), phục vụ một nhà hàng.
+
+## Chuẩn cấu hình dùng chung
+
+- Môi trường local và Testcontainers pin image `mysql:8.4.13`; môi trường benchmark dùng MySQL 8.4 LTS và phải lưu `SELECT VERSION()` cho từng lượt.
+- Database mặc định dùng `utf8mb4` với collation `utf8mb4_0900_as_ci`. Các bảng nghiệp vụ dùng InnoDB; các cột enum/trạng thái vẫn khai báo collation riêng theo schema.
+- MySQL dùng `REPEATABLE-READ`, InnoDB và múi giờ mặc định `+00:00`; Compose/Testcontainers đặt rõ các giá trị này. Hikari cũng đặt múi giờ UTC cho từng kết nối ứng dụng.
+- HikariCP mặc định có tối đa 50 kết nối (`DB_POOL_SIZE`).
+- `schema.sql` tạo bảng, `seed.sql` nạp dữ liệu mẫu; benchmark tạo database riêng rồi nạp schema → seed → dữ liệu tổng hợp.
 Schema được tạo trực tiếp bằng SQL; dữ liệu mẫu là một script riêng, tùy chọn.
 
 Phase 1 dùng schema tối giản: khóa chính, `NOT NULL`, giá trị mặc định, FK và

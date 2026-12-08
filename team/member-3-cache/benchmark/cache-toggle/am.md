@@ -75,6 +75,8 @@ Theo README nạp dữ liệu, thứ tự bắt buộc: `schema.sql` → `seed.s
 import os, pathlib, subprocess
 repo = pathlib.Path('/kaggle/working/ByteMe')
 mysql_env = os.environ.copy(); mysql_env['MYSQL_PWD'] = 'local-development-only'
+subprocess.run(['mysql','-u','root','-e', "SET GLOBAL character_set_server=utf8mb4; SET GLOBAL collation_server=utf8mb4_0900_as_ci; SET GLOBAL transaction_isolation='REPEATABLE-READ';"], check=True)
+subprocess.run(['mysql','-u','root','-e', "SET GLOBAL default_storage_engine='InnoDB'; SET GLOBAL time_zone='+00:00';"], check=True)
 subprocess.run(['mysql','-u','root','-e', "DROP DATABASE IF EXISTS starter; CREATE DATABASE starter CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_as_ci; CREATE USER IF NOT EXISTS 'starter'@'localhost' IDENTIFIED BY 'local-development-only'; CREATE USER IF NOT EXISTS 'starter'@'127.0.0.1' IDENTIFIED BY 'local-development-only'; GRANT ALL PRIVILEGES ON starter.* TO 'starter'@'localhost'; GRANT ALL PRIVILEGES ON starter.* TO 'starter'@'127.0.0.1'; FLUSH PRIVILEGES;"], check=True)
 for p in [repo/'src/main/resources/db/schema.sql', repo/'src/main/resources/db/seed.sql']:
     with p.open('rb') as f: subprocess.run(['mysql','--protocol=TCP','-h','127.0.0.1','-u','starter','starter'], stdin=f, env=mysql_env, check=True)
@@ -85,9 +87,17 @@ mysql_version = subprocess.check_output(['mysql','--protocol=TCP','-h','127.0.0.
 print('MySQL version:', mysql_version)
 if not mysql_version.startswith('8.4.'):
     raise RuntimeError('Yêu cầu MySQL 8.4.x; dừng và không dùng số liệu để so sánh.')
+sql_defaults = subprocess.check_output(['mysql','--protocol=TCP','-h','127.0.0.1','-u','starter','starter','-N','-e', "SELECT CONCAT_WS('|', @@global.character_set_server, @@global.collation_server, @@global.transaction_isolation, @@character_set_database, @@collation_database, @@transaction_isolation)"],env=mysql_env,text=True).strip()
+expected_defaults = 'utf8mb4|utf8mb4_0900_as_ci|REPEATABLE-READ|utf8mb4|utf8mb4_0900_as_ci|REPEATABLE-READ'
+print('MySQL SQL defaults:', sql_defaults)
+if sql_defaults != expected_defaults:
+    raise RuntimeError(f'MySQL SQL defaults differ from project standard: {sql_defaults}')
+engine_timezone = subprocess.check_output(['mysql','--protocol=TCP','-h','127.0.0.1','-u','starter','starter','-N','-e', "SELECT CONCAT_WS('|', @@global.default_storage_engine, @@global.time_zone, @@session.time_zone)"],env=mysql_env,text=True).strip()
+if engine_timezone != 'InnoDB|+00:00|+00:00':
+    raise RuntimeError(f'MySQL engine/timezone differ from project standard: {engine_timezone}')
 ```
 
-Kết quả phải là 6000 foods, 5399 ACTIVE và MySQL 8.4.x. Cell dừng nếu phiên bản không đúng. Không chạy cell này lại giữa các lượt; cell xóa và tạo lại DB.
+Kết quả phải là 6000 foods, 5399 ACTIVE, MySQL 8.4.x và các SQL defaults đúng như trên. Cell dừng nếu cấu hình không đúng. Không chạy cell này lại giữa các lượt; cell xóa và tạo lại DB.
 
 ## Cell 4 — Build và backend
 
@@ -187,7 +197,7 @@ def run_k6(mode, label, rate=50, duration='5m', warmup_rate=25, warmup_duration=
     summary = f'/kaggle/working/{label}-summary.json'
     csv = f'/kaggle/working/{label}.csv'
     subprocess.run(['k6', 'run', '--summary-export', summary, '--out', f'csv={csv}',
-                    'test-benchmark-lanh/menu-cache-k6.js'], cwd=repo, env=env, check=True)
+                    'team/member-3-cache/benchmark/cache-toggle/menu-cache-k6.js'], cwd=repo, env=env, check=True)
     print('Saved:', summary, csv)
 ```
 

@@ -1,6 +1,12 @@
 services:
   mysql:
-    image: mysql:8.4
+    image: mysql:8.4.13
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_as_ci
+      - --transaction-isolation=REPEATABLE-READ
+      - --default-storage-engine=InnoDB
+      - --default-time-zone=+00:00
     environment:
       MYSQL_DATABASE: ${DB_NAME:-starter}
       MYSQL_USER: ${DB_USERNAME:-starter}
@@ -22,9 +28,10 @@ services:
     build:
       context: .
     environment:
-      DB_URL: jdbc:mysql://mysql:3306/${DB_NAME:-starter}
+      DB_URL: jdbc:mysql://mysql:3306/${DB_NAME:-starter}?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
       DB_USERNAME: ${DB_USERNAME:-starter}
       DB_PASSWORD: ${DB_PASSWORD:-local-development-only}
+      DB_POOL_SIZE: ${DB_POOL_SIZE:-50}
       AUTH_JWT_PRIVATE_KEY_FILE: /run/auth/private.pem
       AUTH_JWT_PUBLIC_KEY_FILE: /run/auth/public.pem
       # Benchmark A/B: false = hành vi Pha 1 (chỉ cho lượt A); mặc định true.
