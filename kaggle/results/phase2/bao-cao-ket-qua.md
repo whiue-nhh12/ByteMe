@@ -6,6 +6,31 @@
 
 Ba mốc dùng 50 VU/pacing 100 ms. `db-cache` chạy trên SHA `02635a579fb852c894929751167ef0cc393d171d`; source cache hiện tại đã thay đổi sau SHA này. Benchmark cache bật/tắt `RATE=30` là phép đo riêng. Raw archive hiện được liệt kê ở đường dẫn cục bộ trong bảng bên dưới; repository chưa có các file raw hoặc đường dẫn chia sẻ chung.
 
+## Đối chiếu với kế hoạch Base–Final
+
+> Báo cáo này ghi lại các batch benchmark lịch sử; phần còn thiếu theo phạm vi rút gọn là các lượt Final mới cho hai endpoint có baseline. T1 sẽ tái sử dụng Base lịch sử và dùng workload Kaggle cũ: mỗi endpoint riêng, 50 VU/pacing 100 ms, warm-up 2 phút, đo 5 phút. Do Base và Final chạy khác thời điểm/session, và raw/script hash Base không có trong workspace, kết luận phải nêu rõ giới hạn này.
+
+**Mã ứng dụng đã chốt là Final.** Phần việc còn lại thuộc benchmark: chuẩn hóa runner/fixture/manifest, chạy các cấu hình còn thiếu và ghi số liệu. Không cần triển khai thêm tính năng hay sửa mã ứng dụng để hoàn thành kế hoạch này; nếu buộc phải đổi code thì cần chốt lại SHA và tách thành đợt đo mới.
+
+| Hạng mục kế hoạch | Tình trạng theo artifact hiện có | Còn cần làm để đóng hạng mục |
+|---|---|---|
+| T1 — Base vs Final, hai endpoint | **Base đã có 3 lượt/endpoint** trong summary CSV; chưa có lượt Final tương ứng. | Chạy 3 lượt Final cho `/api/foods?categoryId=1` và 3 lượt cho `/api/foods/1` với 50 VU, pacing 100 ms, warm-up 2 phút, đo 5 phút; Java 21, MySQL 8.4.13, 6.000 món. Dùng runner hiện có, lưu raw/summary/log/monitor/manifest. Không thêm toàn bộ menu. Ghi rõ khác thời điểm/session và thiếu raw/script hash Base. |
+| T2 — Cache bật/tắt | **Đã có 3 lượt mỗi chế độ ở RATE=30.** ZIP thiếu source SHA và metadata môi trường. | Giữ làm số liệu bổ sung; không chạy lại trừ khi cần kết luận riêng về cache trên Final hiện tại. |
+| T3 — Base vs DB | **Đã có 3 lượt/endpoint**, workload 50 VU/pacing 100 ms, MySQL 8.4.13. | Giữ làm kết quả riêng của mốc DB; không chạy lại trong phạm vi rút gọn. |
+| T4 — Orders với fixture lớn | EXPLAIN hiện có dùng 8 đơn seed; chưa chứng minh hiệu năng bảng lớn. | Ngoài phạm vi rút gọn. Có thể dẫn EXPLAIN, không kết luận hiệu năng orders ở quy mô lớn. |
+| A/B giỏ và checkout | Benchmark A/B cũ ở `abfc0d9`/MySQL 8.0.46 vẫn là lịch sử; có deadlock hiếm khi add-to-cart đua checkout. | Chạy lại có mục tiêu trên Final: nhiều request add cùng customer/food và add-to-cart đồng thời checkout cùng customer. Ghi status/SQLState, log, rollback và audit stock/cart/order; không chạy lại toàn bộ checkout load benchmark. |
+| T6 — Hợp đồng giao dịch | `OrderIntegrationTest` có kiểm tra replay/key xung đột/rollback/hủy và `checkoutAndAddCanOnlyConsumeTheCartInAValidOrder`; suite gần nhất được báo cáo 128 test pass, nhưng cần gắn log đó với Final SHA. | Xác nhận SHA trong log/Surefire; nếu không xác minh được hoặc suite chạy trước thay đổi khóa giỏ thì chạy `./mvnw test` một lần trên Final, lưu kết quả. Chạy riêng scenario nhiều request add cùng customer/food vì suite hiện có không chứng minh riêng ca này. Không cần lặp lại toàn bộ T6 thủ công. |
+
+### Thứ tự công việc còn lại
+
+1. Giữ Final SHA `8e27268c2ca49f76d2b2cb2f14199d8852bc7590`; chuẩn bị cùng Java/MySQL/dataset/JVM settings như Base lịch sử.
+2. Chạy sáu lượt Final theo hai endpoint và lưu đầy đủ artifacts. Ghép thống kê với Base từ `run-summary-template.csv`, ghi rõ Base raw archive/script hash không có trong workspace và hai batch khác session.
+3. Chạy hai A/B giỏ/checkout có mục tiêu trên Final SHA; ghi request, status/SQLState, log và audit DB.
+4. Giữ T2/T3 và benchmark checkout cũ làm số liệu lịch sử; bỏ T4 khỏi phạm vi rút gọn.
+5. Tổng hợp số liệu, giới hạn so sánh và liên kết artifacts trong báo cáo cuối. Raw Base hiện được dẫn ở đường dẫn máy cá nhân, không phải artifact chia sẻ trong repo.
+
+T1c cold-cache là tùy chọn và không thuộc phân công hiện tại. Giữ kết quả cold/warm lịch sử với SHA/workload tương ứng; không dùng nó như phép đo cold-cache của Final.
+
 ## Kết quả mốc `db-cache-concurrency` — 2026-12-08 UTC
 
 Nguồn: `D:\Download1\byteme-db-cache-r1-benchmark-results (1)\results`. Theo xác nhận, đây là thư mục kết quả của mốc `db-cache-concurrency`. Batch dùng commit ứng dụng `02635a579fb852c894929751167ef0cc393d171d`, Java `21.0.13.1`, MySQL `8.4.13`, k6 `v2.4.0`, máy Kaggle 4 vCPU / khoảng 31 GiB RAM; workload đọc chạy 50 VU. Bảng đầu dùng **trung bình ba lượt**; bảng so sánh phía dưới dùng median của ba lượt. RPS và latency là số đo của workload trong môi trường này, không phải cam kết cho production.
