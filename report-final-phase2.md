@@ -7,17 +7,17 @@
 - Môn học / lớp: `[điền]`
 - Nhóm / thành viên: `[điền tên và vai trò của thành viên 1, 2, 3]`
 - Giảng viên: `[điền]`
-- Ngày chốt báo cáo: `[điền]`
-- Nhánh dùng cho bản cuối: `[ghi nhánh thực tế]`; SHA ứng dụng Final dùng cho benchmark: `8e27268c2ca49f76d2b2cb2f14199d8852bc7590`
+- Ngày chốt báo cáo: `2026-12-10`
+- Nhánh dùng cho bản cuối: `db-cache`; SHA ứng dụng Final dùng cho benchmark: `8e27268c2ca49f76d2b2cb2f14199d8852bc7590`
 - Môi trường demo: `[máy, Java, Docker, MySQL, phiên bản ứng dụng]`
 
 ## 1. Tóm tắt
 
 Pha 2 thay đổi truy vấn và index của database, thêm Caffeine cache cho dữ liệu đọc thực đơn, đồng thời bổ sung kiểm soát đồng thời, cập nhật tồn kho an toàn và `Idempotency-Key` cho checkout.
 
-Số đo hiện có cho endpoint danh mục ở mốc `db` ghi nhận p95 giảm từ 150,68 ms xuống 125,10 ms và RPS tăng từ 241,58 lên 268,83 so với Base. Endpoint chi tiết món gần như không đổi. Benchmark cache bật/tắt ở `RATE=30` ghi nhận p95 giảm 71,7%–28,3% tùy endpoint; ZIP thiếu SHA và metadata môi trường. Checkout A/B cũ cho thấy mode bật đạt các invariant đã kiểm tra, nhưng một số p95/p99 tăng. Các kết quả này thuộc workload và mốc mã nguồn riêng, không chứng minh mọi tính năng của bản Final đều tăng hiệu năng.
+T1 Final (SHA `8e27268c…`) đã hoàn tất ba lượt mỗi endpoint với cache mặc định bật. So median Base ngày 02/12 với Final ngày 09/12, danh mục có p95 150,68 → 6,45 ms và RPS 241,58 → 477,63; chi tiết món p95 6,30 → 4,71 ms và RPS 479,59 → 482,85. Hai batch cùng workload/cấu hình ghi nhận nhưng khác session/thời điểm; kết quả Final là tổng DB + cache, không tách riêng đóng góp. T1 và EXPLAIN Final cùng giới hạn provenance được ghi tại mục 6.3 và artifact Thành viên 1.
 
-Surefire cục bộ ghi 128 test, 0 failure, 0 error, 0 skipped với MySQL Testcontainers 8.4.13. Theo xác nhận của nhóm, đây là lần chạy trên code Final; log không ghi SHA. Các kết quả Final và hạng mục còn thiếu được phân biệt trong mục 8.
+Surefire cục bộ ghi 128 test, 0 failure, 0 error, 0 skipped với MySQL Testcontainers 8.4.13. Theo xác nhận của nhóm, đây là lần chạy trên code Final; log không ghi SHA. Kết quả Surefire này không lưu SHA. T1 Final và EXPLAIN Final được lưu riêng; tên thành viên/giảng viên và Surefire log đúng batch còn cần bổ sung ở mục 8.
 
 ## 2. Phạm vi và hệ thống
 
@@ -75,7 +75,7 @@ Caffeine giữ `active-foods` theo `categoryId` (hoặc key `all`) và `active-f
 - So sánh cache bật/tắt ở `RATE=30`: [phân tích benchmark](team/member-3-cache/benchmark/cache-toggle/benchmark-analysis.md), [raw ZIP](team/member-3-cache/benchmark/cache-toggle/benchmark-results.zip), [script tải](team/member-3-cache/benchmark/cache-toggle/menu-cache-k6.js).
 - Benchmark cache `base`/`db`/`db-cache`: [báo cáo tổng hợp](kaggle/results/phase2/bao-cao-ket-qua.md), [biểu đồ P95](kaggle/results/phase2/read-p95-comparison.svg), [bảng run](kaggle/results/phase2/run-summary-template.csv).
 
-Benchmark cache bật/tắt được ghi riêng ở mục 6.3. Các số `base`/`db`/`db-cache` ở mục 6.2 có SHA theo CSV; chúng không tự đại diện cho code Final. ZIP bật/tắt không lưu source SHA, MySQL version, Kaggle CPU/RAM hoặc hash dataset đầy đủ.
+Benchmark cache bật/tắt được ghi riêng ở mục 6.4. Các số `base`/`db`/`db-cache` ở mục 6.2 có SHA theo CSV; chúng không tự đại diện cho code Final. ZIP bật/tắt không lưu source SHA, MySQL version, Kaggle CPU/RAM hoặc hash dataset đầy đủ.
 
 ### 4.3. Checkout, hủy đơn và idempotency
 
@@ -86,7 +86,7 @@ Concurrency control bật mặc định. Checkout cập nhật tồn kho có đi
 - OpenAPI hiện hành: [openapi.yaml](src/main/resources/static/openapi.yaml).
 - Test tích hợp: [OrderIntegrationTest.java](src/test/java/org/example/OrderIntegrationTest.java); test unit/service và web được liệt kê trong các tài liệu checkout.
 
-Các hợp đồng HTTP và invariant được mô tả trong tài liệu thiết kế/triển khai và các test tích hợp được dẫn ở mục 5. Bằng chứng benchmark tải A/B được ghi riêng ở mục 6.4–6.5; không dùng chúng để suy ra hiệu năng của mã Final.
+Các hợp đồng HTTP và invariant được mô tả trong tài liệu thiết kế/triển khai và các test tích hợp được dẫn ở mục 5. Bằng chứng benchmark tải checkout lịch sử được ghi riêng ở mục 6.5 và 6.6; không dùng chúng để suy ra hiệu năng của mã Final.
 
 #### Deadlock khi thêm món vào giỏ
 
@@ -147,64 +147,47 @@ CPU tiến trình Java/MySQL là phần trăm theo tiến trình (có thể vư�
 
 Nguồn: [báo cáo phase 2](kaggle/results/phase2/bao-cao-ket-qua.md), [summary CSV](kaggle/results/phase2/run-summary-template.csv), [EXPLAIN](team/member-1-db/results/phase2/explain), [raw artifact và đường dẫn lưu](kaggle/results/phase2/raw/README.md).
 
-### 6.3. Cache bật/tắt — `RATE=30`
+### 6.3. T1 trên Final — cache mặc định bật (09/12/2026 UTC)
+
+Chạy trên Final SHA `8e27268c2ca49f76d2b2cb2f14199d8852bc7590`, mỗi endpoint 3 lượt, 50 VU, pacing 100 ms, warm-up 2 phút, đo 5 phút; MySQL 8.4.13, Java 21.0.13.1, k6 2.4.0, Kaggle 4 vCPU / 31 GiB RAM, 6.000 món (5.399 ACTIVE). Cache bật theo cấu hình mặc định. JAR SHA-256 `3164605c1151d4351f99d972cf2e7b4e39a59da9dc1614daa58bdb2273bec978`; script k6 `foods_read.js` SHA-256 `4f77d11ff21d5d90554b980990a5223cf44e019a1ea42b422ae703106843954a`; schema SHA `f795d1c824eb3b9e4262d4c90520d6650a1e3aba5f75d21f42d5ee319c217d91`; generated data SQL SHA `0b6fcbfe9c54739e739fc1316eedb835438701cb738cf00dd3bc9dbf5b1373c5`; base seed SHA `b7d7502195086b9c0e728b4085f9a5035c8575e50773ff98d3e7408dda155c4e`. Mỗi lượt có raw k6, summary JSON, log, environment và mẫu tài nguyên; raw CSV được gzip để lưu trong repo. CPU/RAM được thu từ Kaggle; HTTP errors bằng 0, checks đều pass. `dropped_iterations` không có trong summary của k6 nên ghi **không được ghi nhận**, không suy ra bằng 0. Health trước mỗi lượt là UP; health sau lượt không được ghi nhận.
+
+| Endpoint | Lượt | Requests | p50 / p95 / p99 (ms) | RPS | HTTP fail | Checks pass/fail |
+|---|---:|---:|---:|---:|---:|---:|
+| `/api/foods?categoryId=1` | 1 | 143.355 | 3,620 / 6,419 / 10,185 | 477,68 | 0 | 143.355 / 0 |
+| | 2 | 141.874 | 4,205 / 9,298 / 15,547 | 472,75 | 0 | 141.874 / 0 |
+| | 3 | 143.340 | 3,625 / 6,447 / 9,621 | 477,63 | 0 | 143.340 / 0 |
+| | **Median** | **143.340** | **3,625 / 6,447 / 10,185** | **477,63** | **0** | **pass cả 3 lượt** |
+| `/api/foods/1` | 1 | 144.972 | 2,537 / 4,691 / 7,132 | 483,13 | 0 | 144.972 / 0 |
+| | 2 | 144.887 | 2,546 / 4,786 / 7,674 | 482,85 | 0 | 144.887 / 0 |
+| | 3 | 144.870 | 2,587 / 4,705 / 7,056 | 482,73 | 0 | 144.870 / 0 |
+| | **Median** | **144.887** | **2,546 / 4,705 / 7,132** | **482,85** | **0** | **pass cả 3 lượt** |
+
+Base summary trong cùng `run-summary-template.csv` có ba lượt/endpoint. Median Base là danh mục p50/p95/p99 `103,09/150,68/181,15 ms`, 241,58 RPS; chi tiết `3,15/6,30/9,98 ms`, 479,59 RPS. So sánh median Final ở bảng trên với Base cho thấy danh mục p95 thấp hơn và throughput cao hơn; endpoint chi tiết thay đổi ít. Đây là hai batch khác ngày/session, không phải cặp đo cùng phiên; Base raw/script SHA không có trong workspace. Final bật cache mặc định nên phép đo phản ánh bản cuối tổng thể (DB + cache), không thể quy riêng mức cải thiện cho cache hay index.
+
+Raw và environment per run: [thư mục artifact Final T1](team/member-1-db/results/phase2/final-r1-artifacts/results/db-cache-concurrency/); báo cáo EXPLAIN / EXPLAIN ANALYZE và fixture correctness: [EXPLAIN Final](team/member-1-db/results/phase2/final-r1-artifacts/results/explain/db-cache-concurrency/). Tổng hợp chi tiết, timestamp từng lượt và checksum raw: [báo cáo bàn giao member 1](team/member-1-db/results/phase2/final-r1-artifacts/README.md).
+
+### 6.4. Cache bật/tắt — `RATE=30`
 
 Workload hỗn hợp: 40% toàn menu, 30% danh mục, 30% chi tiết; 3 lượt mỗi chế độ. Median p95 bật/tắt lần lượt là: toàn menu `12.169/42.960 ms` (giảm 71,7%), danh mục `4.089/10.532 ms` (giảm 61,2%), chi tiết `2.504/3.494 ms` (giảm 28,3%). Cả sáu lượt có checks pass, HTTP errors 0 và dropped iterations 0. Không gộp với T1 50 VU/pacing 100 ms. ZIP và báo cáo phân tích không xác định source SHA, MySQL version, cấu hình Kaggle/CPU/RAM hay hash dataset đầy đủ; các số này chỉ mô tả batch cache-toggle, không được gán cho Final.
 
 Nguồn: [phân tích cache bật/tắt](team/member-3-cache/benchmark/cache-toggle/benchmark-analysis.md), [ZIP raw](team/member-3-cache/benchmark/cache-toggle/benchmark-results.zip), [quy trình đề xuất chạy lại có metadata](team/member-3-cache/benchmark/cache-toggle/am.md).
 
-### 6.4. Checkout A/B — Kaggle CPU
+### 6.5. Checkout A/B — Kaggle CPU
 
 Batch trên commit `abfc0d9`, MySQL 8.0.46, Kaggle 4 vCPU/30 GB, 100 customer/VU và 2.000 vòng mỗi cấu hình; mỗi cấu hình có ba lượt. A (control tắt) không đạt correctness: deadlock checkout 17.301/18.000 (96,1%) ở hai món và 16.142/17.997 (89,7%) ở một món; có 16 và 39 lỗi 5xx tương ứng. Ở một món, A ghi 392 lần hoàn kho trùng và stock drift `+190/+141/+172`. B (control bật) đạt các tiêu chí trong cả sáu lượt: không deadlock/5xx, oversell, duplicate order, duplicate restock hay stock drift. Đây là bằng chứng lịch sử trên cấu hình cũ, không phải hiệu năng Final/MySQL 8.4.13; số p50/p95/p99/RPS từng cấu hình nằm trong [README A/B](team/member-2-checkout/results/phase2-checkout-ab/kaggle-cpu/README.md).
 
 Nguồn tổng hợp: [README A/B Kaggle](team/member-2-checkout/results/phase2-checkout-ab/kaggle-cpu/README.md). Raw từng lượt: [1 món](team/member-2-checkout/results/phase2-checkout-ab/kaggle-cpu/1item) và [2 món](team/member-2-checkout/results/phase2-checkout-ab/kaggle-cpu/2items). Log hai deadlock cart: [run 1](team/member-2-checkout/results/phase2-checkout-ab/kaggle-cpu/1item/run1/server-B.log), [run 3](team/member-2-checkout/results/phase2-checkout-ab/kaggle-cpu/1item/run3/server-B.log).
 
-### 6.5. Checkout A/B — cloud 2 vCPU
+### 6.6. Checkout A/B — cloud 2 vCPU
 
 Chỉ dùng làm kiểm chứng correctness/harness trên môi trường khác (2 vCPU, MySQL 8.0.46); không so latency/RPS với Kaggle. Báo cáo lượt 2 món ghi nhận oversell 15 đơn vị ở A; chi tiết invariant và các lượt còn lại ở [README cloud](team/member-2-checkout/results/phase2-checkout-ab/cloud-2vcpu/README.md) và các báo cáo 1 món/2 món bên dưới.
 
 Nguồn: [README cloud](team/member-2-checkout/results/phase2-checkout-ab/cloud-2vcpu/README.md), báo cáo [1 món](team/member-2-checkout/results/phase2-checkout-ab/cloud-2vcpu/1item/ab-report.md), [2 món](team/member-2-checkout/results/phase2-checkout-ab/cloud-2vcpu/2items/ab-report.md).
 
-### 6.6. Base lịch sử — Final đã chốt
+### 6.7. Checkout benchmark trên Final
 
-Đây là phép so sánh chính cho hiệu năng đọc. Final SHA đã chốt là `8e27268c2ca49f76d2b2cb2f14199d8852bc7590`. Giữ ba lượt Base mỗi endpoint từ [summary CSV](kaggle/results/phase2/run-summary-template.csv); chỉ chạy mới ba lượt Final cho mỗi endpoint theo workload lịch sử: endpoint riêng, 50 VU, pacing 100 ms, warm-up 2 phút, đo 5 phút, Java 21, MySQL 8.4.13 và dataset 6.000 món. Cache Final bật theo cấu hình mặc định. Không đo lại Base và không đưa `GET /api/foods` toàn menu vào so sánh vì không có baseline tương ứng.
+Không có benchmark tải giao dịch trên Final. Theo xác nhận của nhóm, Maven suite 128 test chạy trên code Final và bao gồm correctness checkout/tranh chấp; report cục bộ đang có timestamp 07/12 và không gắn SHA nên không thể đối chiếu nó với lần chạy được xác nhận. Các báo cáo checkout A/B lịch sử ở mục 6.5 và 6.6 là mốc cũ, không đại diện cho Final.
 
-| Endpoint | Mốc | Lượt | Requests | p50 (ms) | p95 (ms) | p99 (ms) | RPS | HTTP lỗi | Dropped iterations | Artifact |
-|---|---|---:|---:|---:|---:|---:|---:|---:|---|---|
-| `/api/foods?categoryId=1` | Base | 1 | 72,918 | 102.00 | 148.31 | 180.09 | 242.92 | 0% | Không có trong summary CSV | `base-na-foods-r1-r1` |
-| `/api/foods?categoryId=1` | Base | 2 | 72,487 | 103.19 | 150.68 | 181.15 | 241.49 | 0% | Không có trong summary CSV | `base-na-foods-r1-r2` |
-| `/api/foods?categoryId=1` | Base | 3 | 72,508 | 103.09 | 151.10 | 181.72 | 241.58 | 0% | Không có trong summary CSV | `base-na-foods-r1-r3` |
-| `/api/foods?categoryId=1` | Final | 1 | `[điền]` | `[điền]` | `[điền]` | `[điền]` | `[điền]` | `[điền]` | `[artifact / link]` |
-| `/api/foods?categoryId=1` | Final | 2 | `[điền]` | `[điền]` | `[điền]` | `[điền]` | `[điền]` | `[điền]` | `[artifact / link]` |
-| `/api/foods?categoryId=1` | Final | 3 | `[điền]` | `[điền]` | `[điền]` | `[điền]` | `[điền]` | `[điền]` | `[artifact / link]` |
-| `/api/foods/1` | Base | 1 | 144,031 | 3.06 | 6.13 | 9.98 | 479.99 | 0% | Không có trong summary CSV | `base-na-food_detail-r1-r1` |
-| `/api/foods/1` | Base | 2 | 143,697 | 3.21 | 6.68 | 11.64 | 478.86 | 0% | Không có trong summary CSV | `base-na-food_detail-r1-r2` |
-| `/api/foods/1` | Base | 3 | 143,923 | 3.15 | 6.30 | 9.95 | 479.59 | 0% | Không có trong summary CSV | `base-na-food_detail-r1-r3` |
-| `/api/foods/1` | Final | 1 | `[điền]` | `[điền]` | `[điền]` | `[điền]` | `[điền]` | `[điền]` | `[artifact / link]` |
-| `/api/foods/1` | Final | 2 | `[điền]` | `[điền]` | `[điền]` | `[điền]` | `[điền]` | `[điền]` | `[artifact / link]` |
-| `/api/foods/1` | Final | 3 | `[điền]` | `[điền]` | `[điền]` | `[điền]` | `[điền]` | `[điền]` | `[artifact / link]` |
-
-| Endpoint | Base median p50 (ms) | Final median p50 (ms) | Base median p95 (ms) | Final median p95 (ms) | Thay đổi p95 (%) | Base median p99 (ms) | Final median p99 (ms) | Base median RPS | Final median RPS |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| `/api/foods?categoryId=1` | 103.09 | `[tính]` | 150.68 | `[tính]` | `[tính]` | 181.15 | `[tính]` | 241.58 | `[tính]` |
-| `/api/foods/1` | 3.15 | `[tính]` | 6.30 | `[tính]` | `[tính]` | 9.98 | `[tính]` | 479.59 | `[tính]` |
-
-Thay đổi p95 (%) = `(Base median p95 − Final median p95) / Base median p95 × 100%`. Báo cả ba lượt, median và độ phân tán; không kết luận nếu tải không hợp lệ hoặc biến động giữa các lượt chưa được giải thích. Ba lượt Base/endpoint hiện có đủ làm baseline cho so sánh mô tả; không cần chạy lại Base. Summary Base có CPU/RSS và HTTP error rate, nhưng không có health, checks hay dropped iterations; raw Base không có trong workspace để bổ sung các trường này.
-
-| Thuộc tính cần ghi cho Final | Giá trị / artifact |
-|---|---|
-| Commit SHA, JAR SHA-256, runner/script SHA-256 | `[điền]` |
-| Java, MySQL `SELECT VERSION()`, k6 | `[điền]` |
-| CPU/RAM máy; JVM, Hikari, Tomcat | `[điền]` |
-| Dataset và seed SHA-256; schema SHA-256 theo Final | `[điền/xác nhận]` |
-| Thời điểm, session, health, checks, dropped iterations | `[điền từ manifest/raw]` |
-| Raw CSV/JSON, log, monitor và manifest từng lượt | `[link/path]` |
-
-Base chạy ngày 2026-12-02 trong Kaggle session lịch sử; Final là batch mới nên không ghép thành phép đo cùng thời điểm. Raw Base và hash runner theo từng lượt không có trong workspace; runner trong repo phù hợp workload nhưng không đủ chứng minh byte-for-byte giống runner Base. Hai SHA có thể dùng schema khác nhau: giữ schema tương ứng từng mốc, đồng thời giữ cùng seed và dataset món. Nêu rõ các giới hạn này trong kết luận, không suy ra throughput tối đa từ cấu hình 50 VU/pacing 100 ms.
-
-### 6.7. Phạm vi benchmark checkout
-
-Các benchmark checkout A/B trong mục 6.4–6.5 là số liệu lịch sử, không đại diện cho tải checkout của Final. Maven suite 128 test chạy trên code Final theo xác nhận của nhóm, bao gồm các ca correctness checkout và tranh chấp được mô tả ở mục 5.3. Trong phạm vi báo cáo hiện tại không yêu cầu chạy thêm A/B tải checkout trên Final; nếu nhóm muốn kết luận về độ trễ hoặc khả năng chịu tải checkout của Final thì cần một benchmark riêng và phải ghi rõ kết quả là phần bổ sung.
 
 ## 7. Phân tích tổng hợp
 
@@ -214,7 +197,7 @@ Các benchmark checkout A/B trong mục 6.4–6.5 là số liệu lịch sử, k
 
 Ở batch cache `db-cache` SHA `02635a5…`, p95 danh mục cold/warm là 9,04/7,53 ms; chi tiết món là 4,94/4,35 ms. Các con số này thấp hơn Base trong bảng 6.2, nhưng batch đổi cả mốc mã nguồn và trạng thái cache; vì thế không thể quy toàn bộ chênh lệch cho cache. Batch cache-toggle `RATE=30` là so sánh bật/tắt có kiểm soát hơn: median p95 giảm lần lượt 71,7% (toàn menu), 61,2% (danh mục), 28,3% (chi tiết), cả sáu lượt không có HTTP error hay dropped iteration. Thiếu SHA và metadata môi trường nên kết quả không xác định được phiên bản Final.
 
-Chưa có số T1 trên Final để kết luận mức cải thiện hiệu năng đọc của bản cuối so với Base. Cấu hình T1 cũng chỉ đo hai endpoint riêng; không đo endpoint toàn menu, checkout dưới tải, hay tải đồng thời nhiều loại request. Pha 1 mixed workload có p95 8,55 giây nhưng dùng workload khác nên không so trực tiếp với T1.
+T1 Final đã hoàn tất. So với Base lịch sử, median p95 danh mục giảm từ 150,68 xuống 6,447 ms, RPS tăng từ 241,58 lên 477,63; chi tiết món p95 giảm nhẹ từ 6,30 xuống 4,705 ms, RPS gần như tương đương (479,59 so với 482,85). Khác biệt ngày/session và thiếu raw Base giới hạn khả năng quy nguyên nhân; Final đo DB + cache bật mặc định. Cấu hình T1 cũng chỉ đo hai endpoint riêng; không đo endpoint toàn menu, checkout dưới tải, hay tải đồng thời nhiều loại request. Pha 1 mixed workload có p95 8,55 giây nhưng dùng workload khác nên không so trực tiếp với T1.
 
 ### 7.2. Tính đúng đắn giao dịch
 
@@ -226,20 +209,20 @@ Các batch tải giao dịch có artifact cụ thể đều là mốc lịch s�
 
 Cache đọc thực đơn có TTL 5 phút và giới hạn 1.000 entry trên từng backend instance; số đo bật/tắt cho thấy p95 thấp hơn trong workload lặp lại đã thử. Chưa có bằng chứng về hit ratio, hành vi khi nhiều backend instance, hoặc hiệu quả với lưu lượng và phân bố key khác.
 
-Concurrency control bảo vệ invariant bằng khóa và cập nhật tồn kho có điều kiện; A/B lịch sử ghi nhận chi phí latency đuôi ở một số cấu hình. Không có T1 giao dịch Final để định lượng chi phí đó trên bản cuối. Kết luận phù hợp với bằng chứng hiện có là: bộ test Final đạt, còn mức cải thiện hiệu năng Final so với Base chưa được xác nhận bằng benchmark T1.
+Concurrency control bảo vệ invariant bằng khóa và cập nhật tồn kho có điều kiện; A/B lịch sử ghi nhận chi phí latency đuôi ở một số cấu hình. Không có benchmark checkout Final để định lượng latency/throughput; kết luận checkout chỉ giới hạn ở correctness của test suite và các batch tải lịch sử.
 
 ## 8. Dữ liệu còn thiếu và việc cần làm
 
-Code đã chốt và bộ test Final đã chạy theo xác nhận của nhóm. Để hoàn tất so sánh hiệu năng đọc Base–Final, chỉ còn cần sáu lượt T1 trên Final và metadata/raw artifact của các lượt đó. Base đã có ba lượt mỗi endpoint trong summary CSV, đủ dùng làm mốc; không cần benchmark lại Base. Cache được bật theo cấu hình mặc định trong T1 để đo bản Final gồm đầy đủ các cải tiến. Không cần chạy lại cache-toggle riêng hoặc A/B tải checkout để hoàn tất kết luận này.
+T1 Final đã hoàn tất đủ sáu lượt và được lưu cùng provenance; EXPLAIN / EXPLAIN ANALYZE trên fixture Final cũng đã được thu. Base đã có ba lượt mỗi endpoint, không cần chạy lại. Các bàn giao theo thành viên: Thành viên 1 — [T1, raw, metadata và EXPLAIN Final](team/member-1-db/results/phase2/final-r1-artifacts/README.md); Thành viên 2 — [thiết kế checkout/idempotency](team/member-2-checkout/docs/phase2/checkout-design.md) và [tài liệu idempotency](team/member-2-checkout/docs/phase2/checkout-idempotency.md); Thành viên 3 — [thiết kế cache/invalidation và test](team/member-3-cache/docs/menu-cache.md), [phân tích cache-toggle](team/member-3-cache/benchmark/cache-toggle/benchmark-analysis.md).
 
-| Ưu tiên | Hạng mục còn thiếu | Cần ghi/lưu | Điều kiện hoàn tất |
-|---|---|---|---|
-| 1 | Sáu lượt T1 trên Final SHA `8e27268c2ca49f76d2b2cb2f14199d8852bc7590` | Với mỗi endpoint × 3 lượt: số request, p50/p95/p99 (ms), RPS, HTTP failure rate/count, checks pass/fail, dropped iterations, health trước/sau. | Raw k6 CSV/JSON, log và manifest; cùng workload lịch sử: endpoint riêng, 50 VU, pacing 0,1 s, warm-up 2 phút, đo 5 phút. Cache mặc định bật. |
-| 2 | Provenance và môi trường T1 Final | JAR SHA-256, runner/script SHA-256, Java/k6, MySQL `SELECT VERSION()`, CPU/RAM thực tế, JVM/pool/server config, cache flag, số món/ACTIVE, seed/schema/data hash, timestamp/session và đường dẫn raw artifacts. | Ghi theo từng lượt; xác nhận lại trên Final, không chép metadata Base sang batch mới. Nếu chỉ số tài nguyên không được thu thì ghi “không đo”. |
-| 3 | Bằng chứng kiểm thử Final | Đính kèm Surefire XML/text đang có và ghi chú log không chứa SHA. | Theo xác nhận của nhóm: 128 test, 0 failure/error/skipped, MySQL Testcontainers 8.4.13 ngày 08/12/2026; không cần chạy lại suite nếu code không đổi. |
-| 4 | Thông tin hành chính | Môn/lớp, thành viên và vai trò, giảng viên, ngày chốt/nộp, nhánh và môi trường demo. | Điền các trường còn trống ở đầu báo cáo. |
+| Ưu tiên | Hạng mục còn lại | Ghi chú |
+|---|---|---|
+| 1 | Điền thông tin hành chính ở đầu báo cáo | Môn/lớp, tên/ vai trò thành viên, giảng viên, ngày nộp, môi trường demo. |
+| 2 | Đính kèm Surefire XML/text đúng batch 128 test | Theo xác nhận của nhóm, suite đạt 128/128; file report trong workspace hiện có timestamp 07/12 và không đủ xác nhận là batch 08/12 nêu trong báo cáo. Dùng log đúng batch nếu nhóm còn giữ; không gán log cũ cho SHA Final. |
+| 3 | Health sau mỗi T1 run | Artifact có health-before UP; không lưu health-after. Ghi là không đo/không thu được. Không ảnh hưởng kết quả k6. |
+| 4 | EXPLAIN fixture orders nhỏ | Final EXPLAIN ANALYZE đã chạy nhưng fixture orders chỉ có 8 dòng; plan đúng với fixture, chưa chứng minh performance orders ở quy mô production. |
 
-**Giới hạn cần giữ trong kết luận:** Base T1 chạy ngày 02/12/2026; T1 Final chạy ở batch/session khác nên đây là đối chiếu theo workload/cấu hình đã ghi, không phải cặp chạy đồng thời. Raw Base và hash runner gốc không có trong workspace; không thể xác minh lại toàn bộ điều kiện từ raw. Cache-toggle và checkout A/B là benchmark lịch sử, thiếu metadata hoặc dùng SHA cũ như đã nêu ở mục 6; không gán các kết quả đó cho Final. T1 Final đo tổng hiệu năng của bản cuối có DB và cache; không tách riêng mức đóng góp của từng cải tiến.
+**Giới hạn cần giữ trong kết luận:** Base T1 chạy ngày 02/12/2026, Final ngày 09/12/2026, ở các batch/session khác nhau. Base raw và runner hash gốc không có trong workspace. Final đo tổng hiệu năng khi DB change và cache mặc định bật; không tách riêng ảnh hưởng từng phần. `dropped_iterations` không có trong summary k6; health-after không được thu. EXPLAIN Final có dữ liệu fixture 6.000 foods và 8 orders, nên chỉ xác nhận query plan ở fixture đó. Các kết quả cache-toggle / checkout A/B cũ vẫn là bằng chứng cho commit/workload lịch sử, không gán cho Final.
 
 ## 9. Kế hoạch demo
 
@@ -280,14 +263,15 @@ Nếu Docker/API không sẵn sàng, dùng ảnh chụp màn hình hoặc log đ
 
 Theo xác nhận của nhóm, code đã chốt; Maven suite chạy trên code Final đạt 128 test, không failure/error/skip. Kết quả này hỗ trợ kết luận về các hành vi được kiểm thử, nhưng log không ghi SHA và không đo hiệu năng.
 
-Benchmark hiện có cho thấy cải thiện ở một số phép đo lịch sử: DB giảm p95 truy vấn danh mục ở mốc `db`; cache bật/tắt giảm p95 trên ba endpoint trong batch riêng; checkout A/B cho thấy khác biệt về invariant và latency đuôi trong batch cũ. Các số này được giữ làm bằng chứng lịch sử với giới hạn SHA/môi trường đã ghi. T1 trên Final với cache mặc định bật sẽ là phép so sánh tổng thể giữa Base và bản cuối; phép đo này không phân tách riêng đóng góp của DB và cache.
+Benchmark hiện có cho thấy cải thiện ở một số phép đo lịch sử: DB giảm p95 truy vấn danh mục ở mốc `db`; cache bật/tắt giảm p95 trên ba endpoint trong batch riêng; checkout A/B cho thấy khác biệt về invariant và latency đuôi trong batch cũ. Các số này được giữ làm bằng chứng lịch sử với giới hạn SHA/môi trường đã ghi. T1 trên Final với cache mặc định bật đã hoàn tất; median p95 là 6,447 ms cho danh mục và 4,705 ms cho chi tiết. So với Base lịch sử, kết quả Final tốt hơn ở workload danh mục và gần tương đương ở chi tiết; khác biệt batch/session và thiếu Base raw cần nêu khi diễn giải. Phép đo không phân tách riêng đóng góp của DB và cache.
 
-Vì vậy, hiện chưa đủ số liệu để khẳng định bằng benchmark rằng hiệu năng đọc của Final tốt hơn Base. Cần hoàn tất sáu lượt T1 Final và lưu metadata/raw artifact như mục 8. Ba lượt Base mỗi endpoint đã có trong summary CSV và không cần chạy lại. Không cần benchmark cache-toggle riêng hay checkout tải trên Final để hoàn tất kết luận về hiệu năng đọc tổng thể; nếu không đo tải checkout Final, báo cáo chỉ kết luận correctness checkout theo bộ test, không kết luận hiệu năng checkout.
+Benchmark đọc Base–Final đã có đủ ba lượt mỗi endpoint. Trong batch khác ngày/session, Final cải thiện mạnh endpoint danh mục (được cache) và gần như không đổi endpoint chi tiết; xem bảng mục 6.3 cùng giới hạn ở mục 8. Chưa có benchmark tải checkout trên Final; về checkout chỉ kết luận correctness theo test suite và bằng chứng A/B lịch sử có ghi rõ SHA.
 
 ## 11. Danh mục artifact đính kèm
 
 - [README dự án](README.md)
 - [Kế hoạch Pha 2](docs/plan-final.md)
+- [Báo cáo T1 Final và EXPLAIN theo member 1](team/member-1-db/results/phase2/final-r1-artifacts/README.md)
 - [Báo cáo benchmark Kaggle](kaggle/results/phase2/bao-cao-ket-qua.md)
 - [README raw benchmark](kaggle/results/phase2/raw/README.md)
 - [DB/EXPLAIN](team/member-1-db/docs/phan-tich-loi-db-va-explain.md)

@@ -1,0 +1,91 @@
+started_utc=2026-12-09T14:26:36Z
+run_id=db-cache-concurrency-warm-food_detail-final-r1-r1
+endpoint=food_detail
+category_id=1
+base_url=http://127.0.0.1:8080
+vus=50
+think_time_seconds=0.1
+warmup=2m
+warmup_mode=requests
+measurement=5m
+cooldown_seconds=120
+application_commit=8e27268c2ca49f76d2b2cb2f14199d8852bc7590
+kaggle_dataset_dir=/kaggle/working/byteme-source
+jvm_flags=-Xms2g -Xmx6g
+hikari_maximum_pool_size=50
+tomcat_max_threads=200
+Linux e3c3a5cb4205 6.18.55+ #1 SMP Wed Nov  4 17:28:35 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+commit=fatal: not a git repository (or any parent up to mount point /kaggle)
+commit=Stopping at filesystem boundary (GIT_DISCOVERY_ACROSS_FILESYSTEM not set).
+git_status=fatal: not a git repository (or any parent up to mount point /kaggle)
+git_status=Stopping at filesystem boundary (GIT_DISCOVERY_ACROSS_FILESYSTEM not set).
+java=openjdk version "21.0.13.1" 2026-11-17
+java=OpenJDK Runtime Environment (build 21.0.13.1+2-1-24.04.1-Ubuntu)
+java=OpenJDK 64-Bit Server VM (build 21.0.13.1+2-1-24.04.1-Ubuntu, mixed mode, sharing)
+k6=k6 v2.4.0 (commit/dd9395906d, go1.26.11, linux/amd64)
+mysql_client=mysql  Ver 8.4.13 for Linux on x86_64 (MySQL Community Server - GPL)
+Architecture:                            x86_64
+CPU op-mode(s):                          32-bit, 64-bit
+Address sizes:                           46 bits physical, 48 bits virtual
+Byte Order:                              Little Endian
+CPU(s):                                  4
+On-line CPU(s) list:                     0-3
+Vendor ID:                               GenuineIntel
+Model name:                              Intel(R) Xeon(R) CPU @ 2.20GHz
+CPU family:                              6
+Model:                                   79
+Thread(s) per core:                      2
+Core(s) per socket:                      2
+Socket(s):                               1
+Stepping:                                0
+BogoMIPS:                                4399.99
+Flags:                                   fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush mmx fxsr sse sse2 ss ht syscall nx pdpe1gb rdtscp lm constant_tsc rep_good nopl xtopology nonstop_tsc cpuid tsc_known_freq pni pclmulqdq ssse3 fma cx16 pcid sse4_1 sse4_2 x2apic movbe popcnt aes xsave avx f16c rdrand hypervisor lahf_lm abm 3dnowprefetch pti ssbd ibrs ibpb stibp fsgsbase tsc_adjust bmi1 hle avx2 smep bmi2 erms invpcid rtm rdseed adx smap xsaveopt arat md_clear arch_capabilities
+Hypervisor vendor:                       KVM
+Virtualization type:                     full
+L1d cache:                               64 KiB (2 instances)
+L1i cache:                               64 KiB (2 instances)
+L2 cache:                                512 KiB (2 instances)
+L3 cache:                                55 MiB (1 instance)
+NUMA node(s):                            1
+NUMA node0 CPU(s):                       0-3
+Vulnerability Gather data sampling:      Not affected
+Vulnerability Ghostwrite:                Not affected
+Vulnerability Indirect target selection: Mitigation; Aligned branch/return thunks
+Vulnerability Itlb multihit:             Not affected
+Vulnerability L1tf:                      Mitigation; PTE Inversion
+Vulnerability Mds:                       Mitigation; Clear CPU buffers; SMT Host state unknown
+Vulnerability Meltdown:                  Mitigation; PTI
+Vulnerability Mmio stale data:           Vulnerable: Clear CPU buffers attempted, no microcode; SMT Host state unknown
+Vulnerability Old microcode:             Not affected
+Vulnerability Reg file data sampling:    Not affected
+Vulnerability Retbleed:                  Mitigation; IBRS
+Vulnerability Spec rstack overflow:      Not affected
+Vulnerability Spec store bypass:         Mitigation; Speculative Store Bypass disabled via prctl
+Vulnerability Spectre v1:                Mitigation; usercopy/swapgs barriers and __user pointer sanitization
+Vulnerability Spectre v2:                Mitigation; IBRS; IBPB conditional; STIBP conditional; RSB filling; PBRSB-eIBRS Not affected; BHI SW loop, KVM SW loop
+Vulnerability Srbds:                     Not affected
+Vulnerability Tsa:                       Not affected
+Vulnerability Tsx async abort:           Mitigation; Clear CPU buffers; SMT Host state unknown
+Vulnerability Vmscape:                   Not affected
+               total        used        free      shared  buff/cache   available
+Mem:            31Gi        23Gi       218Mi       1.2Mi       8.3Gi       8.0Gi
+Swap:             0B          0B          0B
+f795d1c824eb3b9e4262d4c90520d6650a1e3aba5f75d21f42d5ee319c217d91  /kaggle/working/byteme-source/src/main/resources/db/schema.sql
+b7d7502195086b9c0e728b4085f9a5035c8575e50773ff98d3e7408dda155c4e  /kaggle/working/byteme-base-seed.sql
+0b6fcbfe9c54739e739fc1316eedb835438701cb738cf00dd3bc9dbf5b1373c5  /kaggle/working/benchmark-foods.sql
+3164605c1151d4351f99d972cf2e7b4e39a59da9dc1614daa58bdb2273bec978  /kaggle/working/byteme-source/target/application.jar
+036eb47821f08bcac1b4fef09883ba75145d0538aeb190d8a25817bbfca4357a  /kaggle/input/datasets/hiuhuuhiu/ktpm-dataset/benchmark/benchmark.yaml
+4f77d11ff21d5d90554b980990a5223cf44e019a1ea42b422ae703106843954a  /kaggle/input/datasets/hiuhuuhiu/ktpm-dataset/benchmark/foods_read.js
+4410d89dacc0123b2de6523324994f06a00c6da8bc5d7b493abb2d06df983222  /kaggle/input/datasets/hiuhuuhiu/ktpm-dataset/benchmark/make-benchmark-foods.py
+7ef554eec639a3c4bff1543ce567c187a27102146868cd1ab25b397d15f3fbab  /kaggle/input/datasets/hiuhuuhiu/ktpm-dataset/benchmark/validate-foods.py
+e6954b84597ea46f2c1d13d7612526cc15e288699e85ed8c124c283935bffc6d  /kaggle/input/datasets/hiuhuuhiu/ktpm-dataset/benchmark/explain-foods.sql
+61cd6f3e782b424b38a8cf091b834a86fc6bc30d153671dee51e50de5a06f1eb  /kaggle/input/datasets/hiuhuuhiu/ktpm-dataset/benchmark/explain-orders.sql
+f983bae6f489b4486db020e8ec3ef84d767f7a0ada4a4027de8ab0a81624d5be  /kaggle/input/datasets/hiuhuuhiu/ktpm-dataset/benchmark/run-read.sh
+mysql_server=8.4.13
+food_rows=6000,active_food_rows=5399
+foods	0	PRIMARY	1	id	A	5892	NULL	NULL		BTREE			YES	NULL
+foods	0	uq_foods_name	1	name	A	5892	NULL	NULL		BTREE			YES	NULL
+foods	1	idx_foods_category_status	1	category_id	A	6	NULL	NULL		BTREE			YES	NULL
+foods	1	idx_foods_category_status	2	status	A	12	NULL	NULL		BTREE			YES	NULL
+foods	InnoDB	10	Dynamic	5892	269	1589248	0	589824	4194304	6001	2026-12-09 13:49:14	2026-12-09 13:49:16	NULL	utf8mb4_0900_as_ci	NULL		
+finished_utc=2026-12-09T14:33:39Z
