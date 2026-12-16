@@ -1,7 +1,5 @@
 package org.example.service;
 
-import java.util.Objects;
-import java.util.List;
 import org.example.dto.*;
 import org.example.entity.AccountStatus;
 import org.example.repository.AccountRepository;
@@ -20,15 +18,9 @@ public class RegisterService {
     }
 
     public AccountRecord register(RegisterCommand command) {
-        String name = AuthValidation.text(command.fullName(), "fullName", 150);
-        String email = AuthValidation.email(command.email());
-        String phone = AuthValidation.phone(command.phone());
-        AuthValidation.password(command.password(), "password", 8);
-        AuthValidation.password(command.confirmPassword(), "confirmPassword", 8);
-        if (!Objects.equals(command.password(), command.confirmPassword()))
-            throw new AuthFailure("PASSWORD_MISMATCH", "Mật khẩu xác nhận không khớp.", List.of(new ApiError.FieldError("confirmPassword", "Phải trùng password.")));
-        if (repository.existsByEmailOrPhone(email, phone)) throw new DuplicateAccountException();
-        AccountRecord result = repository.createCustomer(new NewCustomer(name, email, phone, passwords.hash(command.password())));
+        RegisterCommand validated = AuthValidation.registration(command);
+        if (repository.existsByEmailOrPhone(validated.email(), validated.phone())) throw new DuplicateAccountException();
+        AccountRecord result = repository.createCustomer(new NewCustomer(validated.fullName(), validated.email(), validated.phone(), passwords.hash(validated.password())));
         if (result.role() != Role.CUSTOMER || result.status() != AccountStatus.ACTIVE)
             throw new AccountPersistenceException(new IllegalStateException("Repository vi phạm createCustomer"));
         return result;

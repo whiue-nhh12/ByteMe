@@ -1,0 +1,81 @@
+started_utc=2026-12-13T15:45:26Z
+milestone=final
+run_id=final-a2-r3
+base_url=http://127.0.0.1:8080
+search_query=Phở
+think_time_seconds=0.1
+reset_db=true
+cooldown_seconds=30
+application_commit=781b931cacacfc4235b601c0f815aceef3f5fa13
+jvm_flags=-Xms2g -Xmx6g
+hikari_maximum_pool_size=50
+tomcat_max_threads=200
+auth_login_ip_limit=1000000
+auth_login_email_limit=1000000
+app_cache_enabled=default(true)
+checkout_concurrency_control=default(true)
+auth_bulkhead_enabled=default(true)
+transient_retry_enabled=default(true)
+Linux 032af851757f 6.18.55+ #1 SMP Wed Nov  4 17:28:35 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+repo_head=fatal: not a git repository (or any parent up to mount point /kaggle)
+repo_head=Stopping at filesystem boundary (GIT_DISCOVERY_ACROSS_FILESYSTEM not set).
+java=openjdk version "21.0.13.1" 2026-11-17
+java=OpenJDK Runtime Environment (build 21.0.13.1+2-1-24.04.1-Ubuntu)
+java=OpenJDK 64-Bit Server VM (build 21.0.13.1+2-1-24.04.1-Ubuntu, mixed mode, sharing)
+k6=k6 v2.4.0 (commit/dd9395906d, go1.26.11, linux/amd64)
+mysql_client=mysql  Ver 8.4.13 for Linux on x86_64 (MySQL Community Server - GPL)
+Architecture:                            x86_64
+CPU op-mode(s):                          32-bit, 64-bit
+Address sizes:                           46 bits physical, 48 bits virtual
+Byte Order:                              Little Endian
+CPU(s):                                  4
+On-line CPU(s) list:                     0-3
+Vendor ID:                               GenuineIntel
+Model name:                              Intel(R) Xeon(R) CPU @ 2.20GHz
+CPU family:                              6
+Model:                                   79
+Thread(s) per core:                      2
+Core(s) per socket:                      2
+Socket(s):                               1
+Stepping:                                0
+BogoMIPS:                                4399.99
+Flags:                                   fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush mmx fxsr sse sse2 ss ht syscall nx pdpe1gb rdtscp lm constant_tsc rep_good nopl xtopology nonstop_tsc cpuid tsc_known_freq pni pclmulqdq ssse3 fma cx16 pcid sse4_1 sse4_2 x2apic movbe popcnt aes xsave avx f16c rdrand hypervisor lahf_lm abm 3dnowprefetch pti ssbd ibrs ibpb stibp fsgsbase tsc_adjust bmi1 hle avx2 smep bmi2 erms invpcid rtm rdseed adx smap xsaveopt arat md_clear arch_capabilities
+Hypervisor vendor:                       KVM
+Virtualization type:                     full
+L1d cache:                               64 KiB (2 instances)
+L1i cache:                               64 KiB (2 instances)
+L2 cache:                                512 KiB (2 instances)
+L3 cache:                                55 MiB (1 instance)
+NUMA node(s):                            1
+NUMA node0 CPU(s):                       0-3
+Vulnerability Gather data sampling:      Not affected
+Vulnerability Ghostwrite:                Not affected
+Vulnerability Indirect target selection: Mitigation; Aligned branch/return thunks
+Vulnerability Itlb multihit:             Not affected
+Vulnerability L1tf:                      Mitigation; PTE Inversion
+Vulnerability Mds:                       Mitigation; Clear CPU buffers; SMT Host state unknown
+Vulnerability Meltdown:                  Mitigation; PTI
+Vulnerability Mmio stale data:           Vulnerable: Clear CPU buffers attempted, no microcode; SMT Host state unknown
+Vulnerability Old microcode:             Not affected
+Vulnerability Reg file data sampling:    Not affected
+Vulnerability Retbleed:                  Mitigation; IBRS
+Vulnerability Spec rstack overflow:      Not affected
+Vulnerability Spec store bypass:         Mitigation; Speculative Store Bypass disabled via prctl
+Vulnerability Spectre v1:                Mitigation; usercopy/swapgs barriers and __user pointer sanitization
+Vulnerability Spectre v2:                Mitigation; IBRS; IBPB conditional; STIBP conditional; RSB filling; PBRSB-eIBRS Not affected; BHI SW loop, KVM SW loop
+Vulnerability Srbds:                     Not affected
+Vulnerability Tsa:                       Not affected
+Vulnerability Tsx async abort:           Mitigation; Clear CPU buffers; SMT Host state unknown
+Vulnerability Vmscape:                   Not affected
+               total        used        free      shared  buff/cache   available
+Mem:            31Gi       2.6Gi        21Gi       1.2Mi       7.7Gi        28Gi
+Swap:             0B          0B          0B
+f795d1c824eb3b9e4262d4c90520d6650a1e3aba5f75d21f42d5ee319c217d91  /kaggle/working/byteme-source/src/main/resources/db/schema.sql
+b7d7502195086b9c0e728b4085f9a5035c8575e50773ff98d3e7408dda155c4e  /kaggle/working/byteme-base-seed.sql
+fcb61648e5eed5651166d0825f0a5319e12b046f9fc27cb0761661e131f7dc83  /kaggle/input/datasets/hiuhuuhiu/ktpm-dataset/benchmark/phase1_mixed.js
+2e801b31316e9cdeae6df0acdb8657db541938e74c30dc78eb47063acf0ad2a5  /kaggle/input/datasets/hiuhuuhiu/ktpm-dataset/benchmark/run-mixed-a2.sh
+17256acc4206e48eab554695fc7a99d4ac499b9ed9bd29eba0c82bf60ad1624c  /kaggle/working/byteme-source/target/application.jar
+mysql_server=8.4.13
+food_rows=18,active_food_rows=17
+user_rows=8
+finished_utc=2026-12-13T15:48:31Z

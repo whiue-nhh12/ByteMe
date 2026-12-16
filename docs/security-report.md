@@ -8,7 +8,7 @@
 
 ByteMe đã được kiểm tra API công khai, API sau đăng nhập và quyền truy cập dữ liệu theo vai trò/chủ sở hữu (BOLA). Cả ba đợt ghi nhận hoàn tất, chi tiết thao tác từng track được lưu trong `RUN.json`.
 
-Các cảnh báo đáng chú ý liên quan đến thư viện JavaScript và cấu hình bảo vệ Swagger UI, cùng dữ liệu đầu vào được phản chiếu trong JSON. Kết quả hiện có là report bởi tool (ZAP), chưa xác nhận khai thác thành công các cảnh báo này. Các thông báo nhận diện đăng nhập/token là thông tin của công cụ (ZAP), không phải bằng chứng rò rỉ thông tin đăng nhập.
+Các cảnh báo liên quan đến thư viện JavaScript, cấu hình bảo vệ Swagger UI và dữ liệu đầu vào được phản chiếu trong JSON. ZAP chưa xác nhận khai thác thành công các cảnh báo này. Các thông báo nhận diện đăng nhập/token là kết quả phân loại của ZAP, không phải bằng chứng rò rỉ thông tin đăng nhập.
 
 Kiểm tra quyền sở hữu không ghi nhận sai lệch trong những tình huống đã thực hiện. Kết luận này dựa trên quyền kỳ vọng lấy từ README, OpenAPI và mã nguồn.
 

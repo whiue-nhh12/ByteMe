@@ -1,6 +1,12 @@
 services:
   mysql:
-    image: mysql:8.4
+    image: mysql:8.4.13
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_as_ci
+      - --transaction-isolation=REPEATABLE-READ
+      - --default-storage-engine=InnoDB
+      - --default-time-zone=+00:00
     environment:
       MYSQL_DATABASE: ${DB_NAME:-starter}
       MYSQL_USER: ${DB_USERNAME:-starter}
@@ -22,11 +28,24 @@ services:
     build:
       context: .
     environment:
-      DB_URL: jdbc:mysql://mysql:3306/${DB_NAME:-starter}
+      DB_URL: jdbc:mysql://mysql:3306/${DB_NAME:-starter}?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
       DB_USERNAME: ${DB_USERNAME:-starter}
       DB_PASSWORD: ${DB_PASSWORD:-local-development-only}
+      DB_POOL_SIZE: ${DB_POOL_SIZE:-50}
+      BYTEME_AUTH_BULKHEAD_ENABLED: ${BYTEME_AUTH_BULKHEAD_ENABLED:-true}
+      BYTEME_AUTH_BULKHEAD_MAX_CONCURRENT: ${BYTEME_AUTH_BULKHEAD_MAX_CONCURRENT:-3}
+      BYTEME_AUTH_BULKHEAD_MAX_WAITING: ${BYTEME_AUTH_BULKHEAD_MAX_WAITING:-80}
+      BYTEME_AUTH_BULKHEAD_MAX_WAIT_MS: ${BYTEME_AUTH_BULKHEAD_MAX_WAIT_MS:-2500}
+      BYTEME_AUTH_BULKHEAD_RETRY_AFTER_SECONDS: ${BYTEME_AUTH_BULKHEAD_RETRY_AFTER_SECONDS:-1}
       AUTH_JWT_PRIVATE_KEY_FILE: /run/auth/private.pem
       AUTH_JWT_PUBLIC_KEY_FILE: /run/auth/public.pem
+      # Benchmark A/B: false = hành vi Pha 1 (chỉ cho lượt A); mặc định true.
+      BYTEME_CHECKOUT_CONCURRENCY_CONTROL: ${BYTEME_CHECKOUT_CONCURRENCY_CONTROL:-true}
+      BYTEME_TRANSIENT_RETRY_ENABLED: ${BYTEME_TRANSIENT_RETRY_ENABLED:-true}
+      BYTEME_TRANSIENT_RETRY_MAX_ATTEMPTS: ${BYTEME_TRANSIENT_RETRY_MAX_ATTEMPTS:-3}
+      BYTEME_TRANSIENT_RETRY_INITIAL_BACKOFF_MS: ${BYTEME_TRANSIENT_RETRY_INITIAL_BACKOFF_MS:-25}
+      BYTEME_TRANSIENT_RETRY_MAX_BACKOFF_MS: ${BYTEME_TRANSIENT_RETRY_MAX_BACKOFF_MS:-100}
+      APP_CACHE_ENABLED: ${APP_CACHE_ENABLED:-true}
     ports:
       - "127.0.0.1:${SERVER_PORT:-8080}:8080"
     volumes:

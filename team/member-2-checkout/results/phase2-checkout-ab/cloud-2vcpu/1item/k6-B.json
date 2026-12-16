@@ -1,0 +1,49 @@
+{
+  "run": "B",
+  "config": {
+    "baseUrl": "http://localhost:8090",
+    "customers": 100,
+    "vus": 100,
+    "iterations": 2000,
+    "hotA": 19,
+    "hotB": 20,
+    "cancelEvery": 2,
+    "itemsPerCart": 1
+  },
+  "durationS": 55.368455898,
+  "httpReqs": 12002,
+  "httpRps": 216.76602327704666,
+  "checkoutRps": 108.36495081338776,
+  "checkoutMs": {
+    "max": 4002.966044,
+    "avg": 747.1901380784986,
+    "min": 23.010885,
+    "med": 651.7037775,
+    "p(90)": 1185.4654697000003,
+    "p(95)": 1527.7980421500004,
+    "p(99)": 3260.00343123
+  },
+  "cancelMs": {
+    "med": 996.0254219999999,
+    "p(90)": 1520.2988928,
+    "p(95)": 1883.45994575,
+    "p(99)": 2388.44192255,
+    "max": 2831.850185,
+    "avg": 1022.6659218692049,
+    "min": 34.491009
+  },
+  "counters": {
+    "data_received": 5651409,
+    "data_sent": 8591959,
+    "checkout_201": 1074,
+    "checkout_409_insufficient_stock": 4219,
+    "checkout_400_empty_cart": 707,
+    "cancel_bursts": 302,
+    "iterations": 2000,
+    "cancel_200": 604,
+    "carts_with_order": 602,
+    "http_reqs": 12002,
+    "checkout_requests": 6000,
+    "cancel_requests": 604
+  }
+}

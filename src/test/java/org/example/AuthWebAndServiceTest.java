@@ -19,6 +19,7 @@ import org.example.repository.AccountRepository;
 import org.example.service.*;
 import org.example.config.SecurityConfiguration;
 import org.example.platform.security.LoginRateLimiter;
+import org.example.platform.security.AuthBulkhead;
 import org.example.shared.api.Role;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -37,6 +38,7 @@ class AuthWebAndServiceTest {
     @MockitoBean RegisterService registerService;
     @MockitoBean LoginService loginService;
     @MockitoBean LoginRateLimiter limiter;
+    @MockitoBean AuthBulkhead bulkhead;
     @MockitoBean JwtDecoder decoder;
 
     AccountRepository repository;
@@ -47,6 +49,7 @@ class AuthWebAndServiceTest {
 
     @BeforeEach
     void setUp() {
+        when(bulkhead.execute(any())).thenAnswer(invocation -> ((java.util.function.Supplier<?>) invocation.getArgument(0)).get());
         repository = mock(AccountRepository.class);
         passwords = mock(PasswordHasher.class);
         tokens = mock(TokenIssuer.class);
@@ -163,5 +166,59 @@ class AuthWebAndServiceTest {
                 .andExpect(jsonPath("$.tokenType").value("Bearer"))
                 .andExpect(jsonPath("$.expiresIn").value(5400))
                 .andExpect(jsonPath("$.user.id").value("1"));
+    }
+
+    @Test
+    void webLoginBulkheadOverloadReturnsRetryable503() throws Exception {
+        doThrow(new AuthBulkhead.OverloadedException(1)).when(bulkhead).execute(any());
+
+        http.perform(post("/api/auth/token")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"email":"a@example.com","password":"Password123!"}
+                        """))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(header().string("Retry-After", "1"))
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.code").value("AUTH_OVERLOADED"));
+    }
+
+    @Test
+    void webRegisterBulkheadOverloadReturnsRetryable503() throws Exception {
+        doThrow(new AuthBulkhead.OverloadedException(1)).when(bulkhead).execute(any());
+
+        http.perform(post("/api/auth/register")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"fullName":"Nguyen Van A","email":"a@example.com","phone":"0900000001","password":"Password123!","confirmPassword":"Password123!"}
+                        """))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(header().string("Retry-After", "1"))
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.code").value("AUTH_OVERLOADED"));
+    }
+
+    @Test
+    void invalidLoginInputIsRejectedBeforeEnteringBulkhead() throws Exception {
+        http.perform(post("/api/auth/token")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"email":"bad-email","password":"Password123!"}
+                        """))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(bulkhead);
+    }
+
+    @Test
+    void invalidRegistrationInputIsRejectedBeforeEnteringBulkhead() throws Exception {
+        http.perform(post("/api/auth/register")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"fullName":"Nguyen Van A","email":"bad-email","phone":"0900000001","password":"Password123!","confirmPassword":"Password123!"}
+                        """))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(bulkhead);
     }
 }

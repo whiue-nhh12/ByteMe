@@ -2,7 +2,7 @@
 
 Backend REST API đặt món cho nhà hàng phục vụ một cơ sở duy nhất, hỗ trợ ăn tại chỗ (`DINE_IN`) và giao hàng tận nơi (`DELIVERY`).
 
-- **Ngôn ngữ & Nền tảng:** Java 21, Spring Boot 3.5.16, MySQL 8.4, Spring Data JPA, Spring Security (JWT RS256).
+- **Ngôn ngữ & Nền tảng:** Java 21, Spring Boot 3.5.16, MySQL 8.4 LTS (local/test pin `8.4.13`), Spring Data JPA, Spring Security (JWT RS256).
 - **Tài liệu API:**
   - Swagger UI: http://localhost:8080/swagger-ui/index.html
   - Đặc tả OpenAPI 3.0: http://localhost:8080/openapi.yaml
@@ -91,11 +91,11 @@ docker compose exec mysql sh -c 'mysql -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYS
 2. Khởi chạy backend qua Maven Wrapper:
    - **Linux / macOS**:
      ```sh
-     DB_URL=jdbc:mysql://localhost:3306/starter DB_USERNAME=starter DB_PASSWORD=local-development-only ./mvnw spring-boot:run
+     DB_URL='jdbc:mysql://localhost:3306/starter?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC' DB_USERNAME=starter DB_PASSWORD=local-development-only DB_POOL_SIZE=50 ./mvnw spring-boot:run
      ```
    - **Windows (PowerShell)**:
      ```powershell
-     $env:DB_URL="jdbc:mysql://localhost:3306/starter"; $env:DB_USERNAME="starter"; $env:DB_PASSWORD="local-development-only"; .\mvnw.cmd spring-boot:run
+     $env:DB_URL="jdbc:mysql://localhost:3306/starter?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC"; $env:DB_USERNAME="starter"; $env:DB_PASSWORD="local-development-only"; $env:DB_POOL_SIZE="50"; .\mvnw.cmd spring-boot:run
      ```
 
 ### Bước 3: Tài khoản thử nghiệm (Seed Accounts)
@@ -133,6 +133,24 @@ bash scripts/issue-local-tokens.sh
 | **UC16** | POST | `/api/orders/{orderId}/confirm` | EMPLOYEE | Tiếp nhận và xác nhận đơn hàng |
 | **UC17** | PUT | `/api/orders/{orderId}/status` | EMPLOYEE | Cập nhật trạng thái đơn (chế biến, giao hàng, hoàn thành, hủy) |
 | **UC18** | GET | `/api/orders?status=&orderType=&page=&size=` | EMPLOYEE | Tra cứu danh sách đơn hàng cần xử lý có phân trang |
+
+### Cache thực đơn
+
+`GET /api/foods` (mỗi `categoryId`, gồm khóa riêng cho danh sách toàn bộ) và
+`GET /api/foods/{id}` dùng cache Caffeine trong bộ nhớ của từng backend instance.
+Mỗi entry có TTL 5 phút, tối đa 1.000 entry cho mỗi cache; cache statistics được
+bật. Cache có thể tắt khi benchmark bằng `APP_CACHE_ENABLED=false` (mặc định `true`).
+
+Tạo/sửa/ẩn món và các thay đổi tồn kho khi checkout/hủy đơn xóa cache thực đơn;
+checkout vẫn đọc và cập nhật dữ liệu giao dịch trong MySQL, không dùng cache làm
+nguồn quyết định giá, trạng thái hay tồn kho. Chi tiết key, invalidation và test
+được ghi tại [team/member-3-cache/docs/menu-cache.md](team/member-3-cache/docs/menu-cache.md).
+
+Checkout hỗ trợ `Idempotency-Key` tùy chọn để phát lại kết quả khi client gửi lại
+cùng yêu cầu; cập nhật tồn kho và hủy đơn được kiểm soát trong transaction. Đăng
+nhập dùng `AuthBulkhead` để giới hạn số phép BCrypt chạy đồng thời và hàng đợi.
+Kết quả đo, các đánh đổi và kiểm thử Pha 2 được trình bày trong
+[báo cáo tổng kết Pha 2](report-final-phase2.md).
 
 ---
 
@@ -197,7 +215,7 @@ Client không gửi danh sách món hay đơn giá; hệ thống tự đọc t�
   ```
 
 - **Đo tải & Báo cáo bảo mật:**
-  - Kịch bản k6 trên Kaggle CPU: [kaggle/results/phase1-baseline/README.md](kaggle/results/phase1-baseline/README.md).
+  - Kịch bản k6 trên Kaggle CPU: [team/member-1-db/results/phase1-baseline/README.md](team/member-1-db/results/phase1-baseline/README.md).
   - Đánh giá OWASP ZAP & kiểm tra phân quyền BOLA: [docs/security-report.md](docs/security-report.md).
 
 ---
@@ -207,6 +225,6 @@ Client không gửi danh sách món hay đơn giá; hệ thống tự đọc t�
 | Tài liệu | Đường dẫn | Nội dung chính |
 | :--- | :--- | :--- |
 | **Kiến trúc hệ thống** | [docs/architecture-single-restaurant.md](docs/architecture-single-restaurant.md) | Phân tầng theo nhiệm vụ, sequence diagrams tạo đơn & hủy đơn, quy tắc transaction |
-| **Thiết kế CSDL** | [docs/database-design.md](docs/database-design.md) | Schema 7 bảng MySQL, khóa ngoại, chỉ mục, snapshot giá và múi giờ UTC |
+| **Thiết kế CSDL** | [docs/database-design.md](docs/database-design.md) | Schema 8 bảng MySQL ở Pha 2, khóa ngoại, chỉ mục, snapshot giá và múi giờ UTC |
 | **Đặc tả Use Cases** | [docs/Project KTPM.md](<docs/Project KTPM.md>) | Đặc tả chi tiết 18 use cases (UC01–UC18), actors, điều kiện tiên quyết và mã lỗi |
 | **Báo cáo Bảo mật** | [docs/security-report.md](docs/security-report.md) | Kết quả quét lỗ hổng OWASP ZAP và kiểm thử phân quyền BOLA |

@@ -1,0 +1,527 @@
+Linux 6.18.55+ (032af851757f) 	12/13/2026 	_x86_64_	(4 CPU)
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:29:47 PM     0      6273   81.00   11.00    0.00    0.00   92.00     2  26914.00      0.00 1375508  131612   0.40  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:29:48 PM     0      6273    3.00    1.00    0.00    0.00    4.00     0     45.00      0.00 1375508  131868   0.40  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:29:49 PM     0      6273    4.00    1.00    0.00    1.00    5.00     2     38.00      0.00 1375508  131996   0.40  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:29:50 PM     0      6273    4.00    2.00    0.00    4.00    6.00     2    168.00      0.00 1375572  132636   0.40  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:29:51 PM     0      6273    4.00    1.00    0.00    4.00    5.00     2    214.00      0.00 1375572  133532   0.41  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:29:52 PM     0      6273    5.00    2.00    0.00    3.00    7.00     3    274.00      0.00 1375572  134428   0.41  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:29:53 PM     0      6273    5.00    2.00    0.00    0.00    7.00     3    332.00      0.00 1375572  135964   0.41  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:29:54 PM     0      6273    5.00    2.00    0.00    6.00    7.00     3    322.00      0.00 1375572  137244   0.42  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:29:55 PM     0      6273    5.94    1.98    0.00    2.97    7.92     3    391.09      0.00 1375572  138836   0.42  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:29:56 PM     0      6273    4.95    0.99    0.00   33.66    5.94     2    350.50      0.00 1375572  140244   0.43  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:29:57 PM     0      6273    5.00    2.00    0.00    3.00    7.00     1    367.00      0.00 1375876  141652   0.43  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:29:58 PM     0      6273    6.00    3.00    0.00    0.00    9.00     1    738.00      0.00 1375876  144596   0.44  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:29:59 PM     0      6273    5.94    1.98    0.00    6.93    7.92     0    697.03      0.00 1376132  147412   0.45  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:30:00 PM     0      6273    3.96    1.98    0.00    6.93    5.94     3    530.69      0.00 1376132  149332   0.45  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:30:01 PM     0      6273    6.00    2.00    0.00    2.00    8.00     2    784.00      0.00 1376132  152404   0.46  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:30:02 PM     0      6273    4.95    1.98    0.00    7.92    6.93     3    599.01      0.00 1441804  154708   0.47  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:30:03 PM     0      6273    4.95    2.97    0.00   10.89    7.92     2    828.71      0.00 1442316  158036   0.48  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:30:04 PM     0      6273    5.94    1.98    0.00   19.80    7.92     3    699.01      0.00 1442316  160980   0.49  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:30:05 PM     0      6273   21.78    0.99    0.00   16.83   22.77     3    542.57      0.00 1442380  163028   0.50  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:30:06 PM     0      6273    4.95    0.99    0.00   20.79    5.94     2     62.38      0.00 1442380  163156   0.50  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:30:07 PM     0      6273    5.88    0.98    0.00    1.96    6.86     2    150.98      0.00 1442380  163796   0.50  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:30:08 PM     0      6273    5.94    0.99    0.00    3.96    6.93     3    148.51      0.00 1442380  164308   0.50  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:30:09 PM     0      6273    5.94    1.98    0.00    0.00    7.92     3     81.19      0.00 1442380  164564   0.50  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:30:10 PM     0      6273    3.96    0.99    0.00   10.89    4.95     1     68.32      0.00 1442380  164820   0.50  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:30:11 PM     0      6273    5.88    1.96    0.00   14.71    7.84     0    122.55      0.00 1442380  165332   0.50  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:30:12 PM     0      6273    4.95    0.99    0.00    9.90    5.94     1    104.95      0.00 1442380  165716   0.50  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:30:13 PM     0      6273    4.55    0.91    0.00    1.82    5.45     1     76.36      0.00 1442380  166100   0.51  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:30:14 PM     0      6273    6.86    1.96    0.00   19.61    8.82     2     96.08      0.00 1442444  166484   0.51  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:30:15 PM     0      6273    3.92    0.98    0.00    2.94    4.90     3     80.39      0.00 1442444  166868   0.51  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:30:16 PM     0      6273    5.94    0.99    0.00   17.82    6.93     1     65.35      0.00 1442444  166996   0.51  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:30:17 PM     0      6273    3.92    0.00    0.00    5.88    3.92     2    105.88      0.00 1442444  167508   0.51  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:30:18 PM     0      6273    6.86    1.96    0.00   21.57    8.82     0    150.00      0.00 1442444  168148   0.51  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:30:19 PM     0      6273    2.97    0.99    0.00    9.90    3.96     2    508.91      0.00 1442444  170196   0.52  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:30:20 PM     0      6273   23.53    0.98    0.00   81.37   24.51     1    971.57      0.00 1442444  173396   0.53  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:30:21 PM     0      6273    4.95    0.99    0.00    5.94    5.94     0     39.60      0.00 1442444  173652   0.53  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:30:22 PM     0      6273    3.92    1.96    0.00   51.96    5.88     1     17.65      0.00 1442444  173652   0.53  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:30:23 PM     0      6273    4.90    0.00    0.00    1.96    4.90     1     14.71      0.00 1442444  173780   0.53  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:30:24 PM     0      6273    4.90    1.96    0.00    0.00    6.86     1      9.80      0.00 1442444  173908   0.53  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:30:25 PM     0      6273    5.88    0.98    0.00   30.39    6.86     3      4.90      0.00 1442444  173908   0.53  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:30:26 PM     0      6273    4.95    0.99    0.00   44.55    5.94     1      5.94      0.00 1442444  173908   0.53  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:30:28 PM     0      6273    2.91    1.94    0.00   33.01    4.85     2      4.85      0.00 1442444  173908   0.53  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:30:29 PM     0      6273    5.88    0.98    0.00    4.90    6.86     1     11.76      0.00 1442444  173908   0.53  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:30:30 PM     0      6273    4.90    0.98    0.00    7.84    5.88     0      5.88      0.00 1442444  173908   0.53  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:30:31 PM     0      6273    3.92    0.98    0.00   23.53    4.90     2      1.96      0.00 1442444  173908   0.53  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:30:32 PM     0      6273    4.90    0.98    0.00   33.33    5.88     3      5.88      0.00 1442444  173908   0.53  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:30:33 PM     0      6273    4.85    1.94    0.00   25.24    6.80     2      6.80      0.00 1442444  173908   0.53  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:30:34 PM     0      6273    4.90    0.98    0.00   15.69    5.88     2     61.76      0.00 1442444  174164   0.53  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:30:35 PM     0      6273    4.85    0.97    0.00   41.75    5.83     0    620.39      0.00 1442444  176724   0.54  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:30:36 PM     0      6273   22.55    0.98    0.00   31.37   23.53     1    732.35      0.00 1442508  179284   0.55  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:30:37 PM     0      6273    5.83    0.97    0.00   14.56    6.80     0     40.78      0.00 1442508  179668   0.55  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:30:38 PM     0      6273    3.92    0.98    0.00   36.27    4.90     0     15.69      0.00 1442508  179668   0.55  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:30:39 PM     0      6273    3.85    0.00    0.00   22.12    3.85     3     14.42      0.00 1442508  179796   0.55  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:30:40 PM     0      6273    4.81    1.92    0.00   23.08    6.73     3      6.73      0.00 1442508  179796   0.55  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:30:41 PM     0      6273    5.83    0.00    0.00   14.56    5.83     3      3.88      0.00 1442508  179924   0.55  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:30:42 PM     0      6273    3.88    1.94    0.00   42.72    5.83     3      1.94      0.00 1442508  179924   0.55  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:30:43 PM     0      6273    4.81    0.00    0.00   12.50    4.81     3      1.92      0.00 1442508  180052   0.55  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:30:44 PM     0      6273    4.81    1.92    0.00   14.42    6.73     1      1.92      0.00 1442508  180052   0.55  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:30:45 PM     0      6273    3.92    0.00    0.00    9.80    3.92     1      0.98      0.00 1442508  180052   0.55  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:30:46 PM     0      6273    5.71    0.95    0.00   33.33    6.67     1      0.00      0.00 1442508  180052   0.55  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:30:47 PM     0      6273    4.85    0.00    0.00   54.37    4.85     1      1.94      0.00 1442508  180052   0.55  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:30:48 PM     0      6273    4.85    0.97    0.00    2.91    5.83     2      0.97      0.00 1442508  180052   0.55  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:30:49 PM     0      6273    3.85    0.96    0.00   25.00    4.81     2     70.19      0.00 1442508  180180   0.55  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:30:50 PM     0      6273    5.77    0.00    0.00   45.19    5.77     2    112.50      0.00 1442508  180820   0.55  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:30:51 PM     0      6273   11.43    0.95    0.00   88.57   12.38     2    925.71      0.00 1442508  183892   0.56  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:30:52 PM     0      6273   13.46    0.96    0.00   76.92   14.42     2   1043.27      0.00 1442764  187348   0.57  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:30:53 PM     0      6273    8.82    0.98    0.00   83.33    9.80     0    448.04      0.00 1442764  189012   0.58  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:30:54 PM     0      6273    3.85    0.96    0.00   23.08    4.81     3     17.31      0.00 1442764  189012   0.58  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:30:55 PM     0      6273    4.76    0.95    0.00   27.62    5.71     2     30.48      0.00 1442764  189140   0.58  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:30:56 PM     0      6273    4.76    0.95    0.00   26.67    5.71     0     16.19      0.00 1442764  189268   0.58  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:30:57 PM     0      6273    4.85    0.00    0.00    5.83    4.85     0      7.77      0.00 1442764  189268   0.58  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:30:59 PM     0      6273    2.83    0.94    0.00   42.45    3.77     3      2.83      0.00 1442764  189268   0.58  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:31:00 PM     0      6273    2.83    0.94    0.00   54.72    3.77     1      0.94      0.00 1442764  189268   0.58  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:31:01 PM     0      6273    5.71    0.95    0.00   38.10    6.67     2      0.00      0.00 1442764  189268   0.58  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:31:02 PM     0      6273    3.85    0.96    0.00   40.38    4.81     1      3.85      0.00 1442764  189396   0.58  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:31:03 PM     0      6273    4.81    0.96    0.00   50.00    5.77     3      0.96      0.00 1442764  189396   0.58  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:31:04 PM     0      6273    3.81    0.95    0.00   20.95    4.76     2      2.86      0.00 1442764  189396   0.58  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:31:05 PM     0      6273    3.81    0.00    0.00   34.29    3.81     0      3.81      0.00 1442828  189396   0.58  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:31:06 PM     0      6273    2.88    1.92    0.00    1.92    4.81     3      2.88      0.00 1442828  189396   0.58  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:31:07 PM     0      6273    4.81    0.00    0.00   52.88    4.81     1     75.00      0.00 1442828  189652   0.58  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:31:08 PM     0      6273    3.74    1.87    0.00   51.40    5.61     2    841.12      0.00 1442828  193236   0.59  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:31:09 PM     0      6273    8.57    0.95    0.00   77.14    9.52     1    931.43      0.00 1443356  196692   0.60  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:31:10 PM     0      6273    7.62    0.00    0.00   52.38    7.62     3    795.24      0.00 1443356  199636   0.61  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:31:11 PM     0      6273   10.48    0.95    0.00  100.00   11.43     3   1177.14      0.00 1443428  203732   0.62  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:31:12 PM     0      6273   12.50    0.96    0.00   31.73   13.46     3    715.38      0.00 1443420  206164   0.63  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:31:13 PM     0      6273    2.94    0.00    0.00    3.92    2.94     0     49.02      0.00 1443420  206292   0.63  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:31:14 PM     0      6273    7.77    1.94    0.00   30.10    9.71     1     15.53      0.00 1443420  206292   0.63  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:31:15 PM     0      6273    8.49    1.89    0.00   59.43   10.38     3      9.43      0.00 1443420  206292   0.63  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:31:16 PM     0      6273    3.70    0.00    0.00   56.48    3.70     0      2.78      0.00 1443420  206292   0.63  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:31:17 PM     0      6273    1.94    0.97    0.00    7.77    2.91     2      2.91      0.00 1443420  206420   0.63  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:31:18 PM     0      6273    0.93    0.00    0.00    3.74    0.93     2      0.93      0.00 1443420  206420   0.63  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:31:19 PM     0      6273    0.96    0.00    0.00   14.42    0.96     3      0.96      0.00 1443420  206420   0.63  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:31:21 PM     0      6273    2.83    0.94    0.00   29.25    3.77     2      5.66      0.00 1443420  206420   0.63  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:31:22 PM     0      6273    5.71    1.90    0.00    8.57    7.62     0      5.71      0.00 1443420  206420   0.63  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:31:23 PM     0      6273   10.48    0.95    0.00   79.05   11.43     3      3.81      0.00 1443420  206420   0.63  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:31:24 PM     0      6273    5.66    0.00    0.00   54.72    5.66     1      7.55      0.00 1443420  206548   0.63  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:31:25 PM     0      6273    1.83    0.92    0.00   29.36    2.75     3     13.76      0.00 1443420  206548   0.63  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:31:26 PM     0      6273    1.90    0.00    0.00   47.62    1.90     1     32.38      0.00 1443420  206676   0.63  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:31:27 PM     0      6273    0.95    0.95    0.00   10.48    1.90     1     19.05      0.00 1443420  206804   0.63  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:31:28 PM     0      6273    2.86    0.00    0.00    6.67    2.86     1     39.05      0.00 1443420  206932   0.63  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:31:29 PM     0      6273    6.93    0.00    0.00   77.23    6.93     0     79.21      0.00 1443436  207188   0.63  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:31:30 PM     0      6273   29.13    1.94    0.00   65.05   31.07     1    719.42      0.00 1443436  209876   0.64  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:31:31 PM     0      6273    8.57    1.90    0.00   34.29   10.48     1    117.14      0.00 1443428  210260   0.64  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:31:32 PM     0      6273    5.71    0.95    0.00   58.10    6.67     3     20.95      0.00 1443428  210388   0.64  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:31:33 PM     0      6273    2.80    0.93    0.00   47.66    3.74     2      6.54      0.00 1443428  210388   0.64  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:31:34 PM     0      6273    1.85    0.00    0.00   31.48    1.85     3      0.93      0.00 1443428  210388   0.64  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:31:35 PM     0      6273    1.82    0.00    0.00    0.00    1.82     3      1.82      0.00 1443428  210388   0.64  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:31:36 PM     0      6273    2.86    0.95    0.00   12.38    3.81     0      3.81      0.00 1443492  210388   0.64  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:31:37 PM     0      6273    5.77    0.96    0.00    9.62    6.73     0      0.96      0.00 1443492  210388   0.64  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:31:38 PM     0      6273    5.71    1.90    0.00   76.19    7.62     3      6.67      0.00 1443492  210516   0.64  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:31:40 PM     0      6273    7.55    0.94    0.00   43.40    8.49     2      4.72      0.00 1443492  210516   0.64  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:31:41 PM     0      6273    6.60    0.94    0.00   26.42    7.55     2      2.83      0.00 1443492  210644   0.64  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:31:42 PM     0      6273    3.74    0.00    0.00   42.99    3.74     2      2.80      0.00 1443492  210644   0.64  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:31:43 PM     0      6273    1.87    0.93    0.00   33.64    2.80     2      4.67      0.00 1443492  210644   0.64  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:31:44 PM     0      6273    2.80    0.93    0.00   69.16    3.74     3     12.15      0.00 1443492  210772   0.64  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:31:45 PM     0      6273    1.83    0.00    0.00   74.31    1.83     3     25.69      0.00 1443492  210900   0.64  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:31:46 PM     0      6273    6.73    0.96    0.00   65.38    7.69     3     40.38      0.00 1443492  211028   0.64  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:31:47 PM     0      6273   10.48    0.00    0.00  108.57   10.48     3     22.86      0.00 1443524  211028   0.64  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:31:48 PM     0      6273   22.12    0.96    0.00    9.62   23.08     1    314.42      0.00 1443508  212052   0.65  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:31:49 PM     0      6273    7.69    0.96    0.00   72.12    8.65     1      9.62      0.00 1443508  212308   0.65  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:31:50 PM     0      6273    6.60    0.94    0.00   85.85    7.55     0      1.89      0.00 1443508  212308   0.65  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:31:51 PM     0      6273    5.71    0.95    0.00   27.62    6.67     2      3.81      0.00 1443508  212308   0.65  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:31:52 PM     0      6273    3.81    0.95    0.00   36.19    4.76     2      2.86      0.00 1443508  212308   0.65  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:31:53 PM     0      6273    3.77    0.00    0.00   35.85    3.77     2      0.00      0.00 1443508  212308   0.65  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:31:54 PM     0      6273    1.87    0.00    0.00   49.53    1.87     2      2.80      0.00 1443508  212308   0.65  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:31:55 PM     0      6273    1.87    0.93    0.00   63.55    2.80     2      1.87      0.00 1443508  212308   0.65  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:31:56 PM     0      6273    3.77    0.00    0.00   79.25    3.77     2      3.77      0.00 1443508  212308   0.65  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:31:58 PM     0      6273    4.76    0.95    0.00   64.76    5.71     2      0.95      0.00 1443508  212308   0.65  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:31:59 PM     0      6273    6.67    0.95    0.00   81.90    7.62     1      3.81      0.00 1443508  212436   0.65  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:32:00 PM     0      6273    6.93    0.99    0.00   40.59    7.92     1      6.93      0.00 1443508  212436   0.65  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:32:01 PM     0      6273    3.74    0.93    0.00   50.47    4.67     1     24.30      0.00 1443508  212436   0.65  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:32:02 PM     0      6273    5.61    0.93    0.00   79.44    6.54     3    506.54      0.00 1443524  214484   0.65  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:32:03 PM     0      6273    8.41    0.93    0.00  102.80    9.35     3    424.30      0.00 1443812  215892   0.66  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:32:04 PM     0      6273    7.41    0.00    0.00   93.52    7.41     3    454.63      0.00 1443812  217684   0.66  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:32:05 PM     0      6273   18.81    0.00    0.00   94.06   18.81     2   1379.21      0.00 1443788  222164   0.68  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:32:06 PM     0      6273    4.76    0.95    0.00   29.52    5.71     2     48.57      0.00 1443788  222420   0.68  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:32:07 PM     0      6273    4.76    0.95    0.00   35.24    5.71     0     80.95      0.00 1443788  222676   0.68  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:32:08 PM     0      6273    5.71    1.90    0.00   48.57    7.62     0     10.48      0.00 1443788  222676   0.68  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:32:09 PM     0      6273    5.66    0.94    0.00   25.47    6.60     0      6.60      0.00 1443788  222676   0.68  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:32:10 PM     0      6273    4.63    0.93    0.00    0.00    5.56     0      1.85      0.00 1443788  222676   0.68  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:32:11 PM     0      6273    4.85    0.00    0.00    0.00    4.85     0      8.74      0.00 1443788  222804   0.68  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:32:12 PM     0      6273    4.63    0.93    0.00   11.11    5.56     0      0.93      0.00 1443788  222804   0.68  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:32:13 PM     0      6273    3.77    0.94    0.00   29.25    4.72     3      3.77      0.00 1443788  222932   0.68  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:32:14 PM     0      6273    3.81    0.00    0.00   63.81    3.81     0      1.90      0.00 1443788  222932   0.68  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:32:16 PM     0      6273    3.42    0.85    0.00   33.33    4.27     1      4.27      0.00 1443788  222932   0.68  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:32:17 PM     0      6273    3.74    0.93    0.00   85.05    4.67     1      0.93      0.00 1443788  222932   0.68  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:32:18 PM     0      6273    1.89    0.94    0.00   51.89    2.83     3      0.00      0.00 1443788  222932   0.68  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:32:19 PM     0      6273    3.74    0.00    0.00   61.68    3.74     2      0.00      0.00 1443788  222932   0.68  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:32:20 PM     0      6273    4.72    0.94    0.00   55.66    5.66     2      1.89      0.00 1443788  222932   0.68  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:32:21 PM     0      6273    5.71    0.00    0.00   72.38    5.71     2      0.00      0.00 1443788  222932   0.68  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:32:22 PM     0      6273    6.54    0.93    0.00   73.83    7.48     2    328.04      0.00 1443852  224212   0.68  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:32:23 PM     0      6273   28.16    0.97    0.00   74.76   29.13     1   1068.93      0.00 1509716  227924   0.69  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:32:24 PM     0      6273    4.76    0.00    0.00   46.67    4.76     3     35.24      0.00 1509716  228052   0.69  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:32:25 PM     0      6273    3.74    0.93    0.00   11.21    4.67     0     46.73      0.00 1509716  228308   0.69  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:32:26 PM     0      6273    3.74    0.00    0.00   48.60    3.74     2      5.61      0.00 1509716  228308   0.69  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:32:27 PM     0      6273    2.80    0.93    0.00   47.66    3.74     0      2.80      0.00 1509716  228308   0.69  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:32:28 PM     0      6273    2.80    0.00    0.00   34.58    2.80     1      0.00      0.00 1509716  228308   0.69  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:32:29 PM     0      6273    1.90    0.95    0.00   46.67    2.86     2      0.00      0.00 1509716  228308   0.69  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:32:30 PM     0      6273    2.86    0.95    0.00   33.33    3.81     3      0.00      0.00 1509716  228308   0.69  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:32:31 PM     0      6273    2.80    0.00    0.00   16.82    2.80     3      0.00      0.00 1509716  228308   0.69  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:32:33 PM     0      6273    3.77    0.94    0.00   39.62    4.72     3      0.00      0.00 1509716  228308   0.69  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:32:34 PM     0      6273    3.77    0.00    0.00   72.64    3.77     1      0.00      0.00 1509716  228308   0.69  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:32:35 PM     0      6273    4.67    0.93    0.00   51.40    5.61     0      0.00      0.00 1509716  228308   0.69  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:32:36 PM     0      6273    2.83    0.94    0.00   36.79    3.77     0      0.00      0.00 1509716  228308   0.69  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:32:37 PM     0      6273    1.90    0.00    0.00    0.00    1.90     0      0.00      0.00 1509716  228308   0.69  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:32:38 PM     0      6273    2.80    0.00    0.00   28.04    2.80     3      0.00      0.00 1509716  228308   0.69  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:32:39 PM     0      6273    2.80    0.93    0.00   39.25    3.74     0      0.00      0.00 1509716  228308   0.69  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:32:40 PM     0      6273    2.75    0.92    0.00   24.77    3.67     0      0.92      0.00 1509716  228308   0.69  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:32:41 PM     0      6273    2.91    0.00    0.00   33.01    2.91     2      0.00      0.00 1509716  228308   0.69  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:32:42 PM     0      6273    3.77    0.94    0.00   65.09    4.72     3      2.83      0.00 1509716  228308   0.69  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:32:43 PM     0      6273    2.80    0.00    0.00   13.08    2.80     3      0.00      0.00 1509716  228308   0.69  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:32:44 PM     0      6273    1.94    0.00    0.00   16.50    1.94     2     12.62      0.00 1509716  228436   0.69  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:32:45 PM     0      6273    3.85    0.96    0.00   14.42    4.81     1     34.62      0.00 1509716  228436   0.69  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:32:46 PM     0      6273    2.88    0.00    0.00    1.92    2.88     1     39.42      0.00 1509716  228692   0.70  k6
+
+# Time        UID       PID    %usr %system  %guest   %wait    %CPU   CPU  minflt/s  majflt/s     VSZ     RSS   %MEM  Command
+03:32:47 PM     0      6273   29.00    1.00    0.00   43.00   30.00     2    380.00      0.00 1509716  230356   0.70  k6

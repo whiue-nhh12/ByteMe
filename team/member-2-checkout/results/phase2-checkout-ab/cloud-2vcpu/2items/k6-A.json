@@ -1,0 +1,54 @@
+{
+  "run": "A",
+  "config": {
+    "baseUrl": "http://localhost:8090",
+    "customers": 100,
+    "vus": 100,
+    "iterations": 2000,
+    "hotA": 19,
+    "hotB": 20,
+    "cancelEvery": 2,
+    "itemsPerCart": 2
+  },
+  "durationS": 75.17628212400001,
+  "httpReqs": 15606,
+  "httpRps": 207.59206972032194,
+  "checkoutRps": 79.69268804911243,
+  "checkoutMs": {
+    "avg": 762.7337278322448,
+    "min": 26.486986,
+    "med": 640.343235,
+    "p(90)": 1303.940845,
+    "p(95)": 1763.7595019999999,
+    "p(99)": 2640.0033682000017,
+    "max": 4433.529673
+  },
+  "cancelMs": {
+    "p(99)": 2803.1800370799992,
+    "max": 3589.153029,
+    "avg": 955.9180967848827,
+    "min": 13.343362,
+    "med": 813.4543855,
+    "p(90)": 1797.8128654,
+    "p(95)": 2134.7754076499996
+  },
+  "counters": {
+    "data_sent": 11019303,
+    "iterations": 2000,
+    "cancel_bursts": 172,
+    "data_received": 8085367,
+    "cancel_double_transition": 2,
+    "http_reqs": 15606,
+    "carts_with_order": 328,
+    "checkout_requests": 5991,
+    "checkout_400_empty_cart": 126,
+    "cancel_409_concurrent_update": 328,
+    "cancel_409": 1,
+    "checkout_201": 328,
+    "iteration_setup_failure": 3,
+    "checkout_5xx": 16,
+    "cancel_requests": 344,
+    "checkout_409_concurrent_update": 5521,
+    "cancel_200": 15
+  }
+}

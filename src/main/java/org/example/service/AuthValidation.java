@@ -1,6 +1,7 @@
 package org.example.service;
 
 import org.example.common.ApiError;
+import org.example.dto.RegisterCommand;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
@@ -26,6 +27,17 @@ public final class AuthValidation {
     public static void password(String value,String field,int min) {
         if(value==null || value.codePointCount(0,value.length())<min || value.codePointCount(0,value.length())>72
            || value.getBytes(StandardCharsets.UTF_8).length>72) invalid(field,"Độ dài password không hợp lệ.");
+    }
+    public static RegisterCommand registration(RegisterCommand command) {
+        String name = text(command.fullName(), "fullName", 150);
+        String email = email(command.email());
+        String phone = phone(command.phone());
+        password(command.password(), "password", 8);
+        password(command.confirmPassword(), "confirmPassword", 8);
+        if (!java.util.Objects.equals(command.password(), command.confirmPassword()))
+            throw new AuthFailure("PASSWORD_MISMATCH", "Mật khẩu xác nhận không khớp.",
+                    List.of(new ApiError.FieldError("confirmPassword", "Phải trùng password.")));
+        return new RegisterCommand(name, email, phone, command.password(), command.confirmPassword());
     }
     public static void invalid(String field,String message) {
         throw new AuthFailure("VALIDATION_ERROR","Dữ liệu đầu vào không hợp lệ.",List.of(new ApiError.FieldError(field,message)));
