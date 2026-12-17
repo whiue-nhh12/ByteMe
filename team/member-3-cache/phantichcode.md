@@ -1,4 +1,4 @@
-﻿# Phân tích code phần Thành viên 3
+# Phân tích code phần Thành viên 3
 
 Tài liệu này giải thích code được liệt kê trong `team/member-3-cache/phantich.md`, theo luồng từ cấu hình đến request và kiểm thử. Phần cache là nhiệm vụ chính được ghi rõ. Nhóm file `AuthBulkhead` được phân công “Thành viên 2 (hoặc 3)” nên phần dưới giải thích đầy đủ cơ chế đang có trong repo, nhưng không thể kết luận chỉ từ source rằng cá nhân nào viết từng dòng.
 
@@ -225,137 +225,382 @@ Các biến quan trọng:
 
 ## 8. Giải thích sâu các khái niệm nền
 
-Phần này đi chậm hơn vào những khái niệm xuất hiện trong source. Có thể xem nó như từ điển đi kèm với các luồng ở trên.
+Mục này giải thích từng khái niệm xuất hiện trong code bằng ba lớp: **khái niệm là gì**, **nó chạy thế nào**, và **nó liên quan đến file nào trong dự án**. Không cần học thuộc thuật ngữ; mục tiêu là hiểu vì sao dòng code đó có mặt và chuyện gì xảy ra khi chương trình chạy.
 
 ### 8.1 Class, object, bean và dependency injection
 
-`FoodService` là **class** (bản thiết kế). Khi ứng dụng chạy, Spring tạo một **object** từ class đó. Object do Spring quản lý được gọi là **bean**.
+#### Class và object khác nhau thế nào?
 
-Service cần repository và cache manager để làm việc. Thay vì tự viết `new FoodRepository(...)` bên trong service, constructor khai báo các thứ cần có:
+**Class** là bản mô tả/công thức. **Object** là một thứ cụ thể được tạo ra từ công thức đó.
+
+Ví dụ: `FoodService` là class; khi ứng dụng chạy, có một object `FoodService` thực sự giữ các phụ thuộc và xử lý request. Tương tự, `FoodCacheConfiguration` là class mô tả cách cấu hình cache, còn `CaffeineCacheManager` là object quản lý cache được tạo ra từ thư viện.
+
+Một class thường chứa:
+
+- **Field**: biến thuộc về object, giữ trạng thái hoặc phụ thuộc. Ví dụ `private final FoodRepository foodRepository;`.
+- **Constructor**: hàm chạy khi tạo object, thường nhận các phụ thuộc và lưu chúng vào field.
+- **Method**: hành động object có thể làm. Ví dụ `getActiveFoods`.
+
+#### Đọc khai báo field
+
+```java
+private final FoodRepository foodRepository;
+```
+
+- `private`: code bên ngoài `FoodService` không được truy cập trực tiếp field này.
+- `final`: sau khi constructor gán repository, field không thể trỏ sang repository object khác. Nó không làm cho dữ liệu trong repository “bất biến”; chỉ khóa việc gán lại biến tham chiếu.
+- `FoodRepository`: kiểu của biến, cho biết object này cung cấp các thao tác truy cập dữ liệu món.
+- `foodRepository`: tên biến.
+
+#### Constructor và dependency injection
+
+Constructor của `FoodService` có dạng:
 
 ```java
 public FoodService(FoodRepository foodRepository,
                    CategoryRepository categoryRepository,
                    ConcurrencyControl concurrency,
-                   CacheManager cacheManager) { ... }
+                   CacheManager cacheManager) {
+    this.foodRepository = foodRepository;
+    this.categoryRepository = categoryRepository;
+    this.concurrency = concurrency;
+    this.cacheManager = cacheManager;
+}
 ```
 
-Spring tìm bean phù hợp rồi truyền vào constructor. Cách truyền này gọi là **dependency injection**. Lợi ích thực tế:
+Đọc theo thứ tự:
 
-- Service tập trung vào quy tắc món ăn, không phải tự khởi tạo kết nối DB hay cache.
-- Test có thể đưa repository giả (mock) vào để điều khiển kết quả.
-- Cấu hình có thể đổi `CacheManager` giữa Caffeine và NoOp mà không cần đổi quy tắc đọc món.
+1. Constructor nói `FoodService` không thể làm việc nếu chưa có bốn dependency này.
+2. Spring tìm object tương ứng đã được đăng ký trong ứng dụng.
+3. Spring gọi constructor và đưa các object đó vào.
+4. `this.foodRepository` là field của object hiện tại; `foodRepository` bên phải là tham số vừa nhận.
 
-`@Bean` trên một phương thức cấu hình có nghĩa “lấy giá trị phương thức trả về và đăng ký nó vào Spring container”. `@ConditionalOnProperty` làm cho bean chỉ tồn tại khi property có giá trị tương ứng. Khi bật cache, chỉ bean Caffeine thỏa điều kiện; khi tắt, bean NoOp thỏa điều kiện.
+Cách để framework đưa dependency vào được gọi là **dependency injection (DI)**. Nếu không dùng DI, service có thể tự tạo phụ thuộc bằng `new`, khiến service phải biết cách cấu hình từng phụ thuộc. DI giúp thay repository thật bằng mock khi test và thay cache manager bằng bản no-op khi tắt cache.
 
-### 8.2 Annotation và proxy transaction
+#### Bean là gì?
 
-Annotation là metadata gắn trên class/phương thức để framework đọc. `@Transactional` yêu cầu Spring chạy lời gọi qua transaction manager. `readOnly = true` đánh dấu luồng đọc; nó không biến một hàm Java thành hàm chỉ đọc tuyệt đối, nhưng báo cho transaction manager/ORM mục đích của transaction.
+**Bean** là object do Spring tạo và quản lý. Spring giữ danh sách bean trong một vùng quản lý gọi là Application Context. Ví dụ `FoodService`, `FoodRepository`, `CacheManager` có thể là bean. Khi một bean cần bean khác, Spring nối chúng lại.
 
-Thông thường Spring thực hiện transaction qua **proxy**: controller gọi bean service, proxy mở transaction, gọi phương thức thật, sau đó commit nếu thành công hoặc rollback nếu exception làm transaction thất bại. Vì vậy `TransactionSynchronizationManager` có thể biết có transaction/synchronization hiện hành hay không.
+- `@Service` trên `FoodService`: báo Spring đây là lớp nghiệp vụ cần tạo thành bean.
+- `@Repository` trên lớp truy cập dữ liệu: báo Spring đây là lớp repository.
+- `@Configuration`: đánh dấu lớp chứa cấu hình Spring.
+- `@Bean` trên method: gọi method và đăng ký object method trả về thành bean.
 
-Trong `evictMenuCachesAfterCommit`, code đăng ký callback thay vì clear cache ngay. Trình tự thành công:
+Trong `FoodCacheConfiguration`, method `foodCacheManager()` trả `CaffeineCacheManager`; Spring giữ manager đó và đưa cho `FoodService` qua constructor.
+
+#### Hai CacheManager và điều kiện chọn
+
+`@ConditionalOnProperty(name = "app.cache.enabled", havingValue = "true", matchIfMissing = true)` có nghĩa:
+
+- Nếu property `app.cache.enabled` là `true`, tạo manager Caffeine.
+- Nếu không khai báo property, coi như điều kiện `true` vì `matchIfMissing = true`.
+
+Bean còn lại dùng `havingValue = "false"`, nghĩa là chỉ tạo `NoOpCacheManager` khi người vận hành tắt cache. Vì trong cùng một lần khởi động property chỉ có một giá trị, thông thường chỉ một cấu hình manager được chọn.
+
+`NoOp` viết tắt của “no operation”: API nhận lệnh get/put nhưng không giữ entry qua lần gọi sau. Điều này cho phép service giữ cùng luồng code khi cache tắt.
+
+### 8.2 Annotation, Spring proxy và transaction
+
+#### Annotation là gì?
+
+Annotation là nhãn đặt trước class hoặc method để framework đọc. Bản thân nhãn thường không tự chạy câu lệnh; Spring nhìn nhãn đó để áp dụng hành vi bổ sung.
+
+Ví dụ:
+
+- `@Transactional`: Spring quản lý transaction khi method được gọi qua Spring bean.
+- `@GetMapping`: Spring MVC nối method controller với HTTP GET.
+- `@RequestParam`: lấy giá trị từ query string.
+- `@Test`: JUnit xem method là một test.
+
+#### Transaction làm gì?
+
+Transaction (giao dịch DB) gom một hoặc nhiều thao tác dữ liệu thành một đơn vị. Ta muốn kết quả kiểu “tất cả cùng thành công” hoặc “nếu thất bại thì hoàn tác”.
+
+Ví dụ `updateFood` thay tên, giá, category và status. Nếu cập nhật giữa chừng gặp lỗi, database không nên lưu một nửa thay đổi. Transaction giúp rollback các thay đổi chưa commit.
+
+Các từ thường gặp:
+
+- **Begin**: bắt đầu transaction.
+- **Commit**: xác nhận thay đổi và lưu bền vững.
+- **Rollback**: hủy các thay đổi trong transaction chưa commit.
+- **Read-only**: transaction chủ yếu dùng để đọc; đây là chỉ dẫn/ý định cho framework, không phải cơ chế bảo mật cấm tuyệt đối mọi lệnh ghi.
+
+#### `@Transactional` chạy ở đâu?
+
+Spring thường dùng một **proxy** (object đứng giữa caller và service thật). Khi controller gọi service:
 
 ```text
-bắt đầu transaction
--> sửa entity / chạy UPDATE
--> đăng ký callback afterCommit
--> database commit
--> callback xóa cache
--> trả response
+Controller -> proxy của FoodService -> method thật -> database
 ```
 
-Nếu transaction rollback:
+Proxy đọc `@Transactional`, mở transaction trước khi vào method, rồi commit khi method kết thúc bình thường hoặc rollback theo quy tắc transaction khi có exception. Mặc định, exception unchecked như `RuntimeException` thường làm rollback; exception checked có thể cần cấu hình rollback riêng.
+
+Chi tiết proxy quan trọng: lời gọi phải đi qua bean Spring. Gọi một method transactional khác bằng `this.method()` bên trong cùng object thường không đi qua proxy, nên không nhất thiết mở transaction mới. Code đang giải thích có controller gọi `FoodService` bean nên đường gọi chính đi qua proxy.
+
+`@Transactional(readOnly = true)` ở `getActiveFoods` nói với Spring rằng đây là luồng đọc. Nó không có nghĩa hàm không được ghi cache: Caffeine là RAM ứng dụng, không phải ghi DB. Repository query vẫn chạy bình thường.
+
+#### Vì sao invalidation dùng `afterCommit`?
+
+Trong `FoodService`, `evictMenuCachesAfterCommit` tạo một việc xóa cache và đăng ký callback với `TransactionSynchronizationManager` khi synchronization đang hoạt động.
+
+Thành công:
 
 ```text
-bắt đầu transaction
--> sửa entity / chạy UPDATE
--> đăng ký callback
--> database rollback
--> không chạy afterCommit
+1. Spring mở transaction
+2. updateFood sửa món / repository ghi DB
+3. service đăng ký callback xóa cache
+4. method trả về cho proxy
+5. proxy commit DB thành công
+6. Spring gọi afterCommit
+7. callback xóa cache liên quan
 ```
 
-Nếu xóa cache trước commit rồi DB rollback, không gây dữ liệu sai nhưng làm mất cache hữu ích. Nguy hiểm hơn là cập nhật cache với dữ liệu chưa commit. `afterCommit` giữ cho cache chỉ phản ánh thay đổi đã được xác nhận.
+Thất bại:
+
+```text
+1. transaction mở
+2. có thay đổi tạm trong transaction
+3. callback afterCommit đã đăng ký
+4. exception làm DB rollback
+5. afterCommit không được gọi
+6. cache không bị xóa như thể thay đổi đã thành công
+```
+
+Nếu xóa cache trước commit, rồi DB rollback, kết quả DB vẫn đúng nhưng cache bị xóa thừa, gây lần đọc tiếp theo phải query DB. Nếu ghi snapshot mới vào cache trước commit thì còn có nguy cơ cache chứa dữ liệu DB chưa xác nhận. Vì thế callback sau commit là ranh giới phù hợp.
+
+Nếu không có transaction synchronization, code chạy eviction ngay. Đây là đường dự phòng cho trường hợp service được gọi ngoài transaction được Spring quản lý.
 
 ### 8.3 Cache, key, value, hit, miss và TTL
 
-Cache là một cấu trúc tra cứu cặp **key → value**. Có thể hình dung như tủ hồ sơ:
+#### Cache lưu cái gì?
 
-| Ví dụ gọi hàm | Cache | Key | Value |
+Cache là một vùng nhớ để tra cứu cặp **key → value**. Key là nhãn tìm kiếm; value là dữ liệu được lưu dưới nhãn đó.
+
+Trong code, có hai vùng độc lập:
+
+| Lời gọi | Tên cache | Key | Value dự kiến |
 |---|---|---|---|
-| `getActiveFoods(null)` | `active-foods` | `all` | danh sách tất cả món ACTIVE |
-| `getActiveFoods(7L)` | `active-foods` | `7` | danh sách món ACTIVE category 7 |
-| `getFoodById(42L)` | `active-food-details` | `42` | DTO món số 42 |
+| `getActiveFoods(null)` | `active-foods` | chuỗi `all` | danh sách tất cả món đang ACTIVE |
+| `getActiveFoods(7L)` | `active-foods` | số `7` | danh sách món ACTIVE của category 7 |
+| `getFoodById(42L)` | `active-food-details` | số `42` | DTO món có ID 42 |
 
-Cache name và key là hai tầng phân biệt. Có thể tồn tại key `7` trong cả hai cache mà không đụng nhau, vì cache name đã chia thành hai vùng riêng.
+Tên cache giống tên tủ; key giống ngăn trong tủ. Key `42` trong tủ `active-foods` không trùng key `42` trong tủ `active-food-details`.
 
-- **Hit:** key đã có value hợp lệ. Service dùng value trong RAM.
-- **Miss:** không tìm thấy key, key đã hết hạn hoặc bị evict. Service phải lấy dữ liệu từ repository rồi mới có thể ghi cache.
-- **TTL (time to live):** tuổi thọ tối đa được cấu hình cho entry. Ở đây entry được ghi lúc `t=0`, tới khoảng `t=5 phút` có thể hết hạn dù có nhiều lần đọc.
-- **Eviction:** loại bỏ entry trước hoặc khi hết hạn. `maximumSize` có thể khiến Caffeine loại entry khi cache đạt giới hạn; invalidation chủ động cũng là eviction.
+#### Vì sao key `all` chứ không dùng null?
 
-Cache thường giúp khi cùng dữ liệu được đọc lặp lại nhiều hơn dữ liệu bị thay đổi. Nếu mọi request có key riêng hoặc dữ liệu thay đổi liên tục, hit rate thấp và cache có thể không giúp nhiều.
+Service chọn key bằng toán tử ba ngôi:
 
-DTO (`FoodDto`) là đối tượng mang dữ liệu để service/controller trao đổi, thay vì đưa entity quản lý bởi ORM ra API. Cache đang giữ DTO/danh sách DTO, không giữ kết nối hay truy vấn đang chạy.
-
-### 8.4 Vì sao đọc hai lần cache khi có khóa?
-
-Ví dụ hai request A và B cùng hỏi category 7, cache đang rỗng:
-
-```text
-A: đọc cache -> miss -> lấy write lock -> đọc DB -> ghi key 7 -> nhả lock
-B: đọc cache -> miss -> chờ write lock --------------------> lấy lock
+```java
+Object key = categoryId == null ? "all" : categoryId;
 ```
 
-Nếu B không kiểm tra cache lần nữa sau khi lấy lock, B sẽ đọc DB lần nữa dù A vừa nạp xong. Do đó kiểm tra thứ hai biến B thành hit:
+Toán tử `điều_kiện ? giá_trị_nếu_đúng : giá_trị_nếu_sai` nghĩa là:
+
+- `categoryId == null` đúng → key là chuỗi `all`.
+- Có category ID → key là ID đó.
+
+Một key rõ ràng như `all` tránh phụ thuộc vào cách cache provider xử lý key null, và làm ý nghĩa entry dễ đọc khi debug.
+
+#### Hit và miss
+
+- **Cache hit**: cache tìm thấy key và value chưa hết hạn. Service có thể trả value, không gọi repository cho lần đọc đó.
+- **Cache miss**: key chưa từng được lưu, đã hết hạn, hoặc đã bị xóa/evict. Service phải lấy dữ liệu từ repository/database, rồi có thể ghi cache.
+
+Ví dụ category 7 lần đầu:
 
 ```text
-B: lấy write lock -> đọc cache lần 2 -> thấy key 7 -> trả kết quả
+get(7) -> không thấy -> repository hỏi DB -> put(7, danh sách) -> trả danh sách
 ```
 
-Đây là mẫu **double-check after lock**. Nó giảm truy vấn trùng cho cùng cache key. Vì lock là một `menuCacheLock` chung, nó cũng chặn một miss ở detail trong lúc miss ở list đang truy vấn; đây là đánh đổi để cách phối hợp đơn giản.
-
-**Read lock** phù hợp cho đường hit vì chỉ đọc cache, nhiều luồng có thể cùng giữ. **Write lock** độc quyền, dùng khi cache có khả năng được ghi hoặc xóa. `finally` nhả lock bảo đảm lock không bị giữ mãi nếu repository ném lỗi.
-
-### 8.5 Cục bộ và phân tán
-
-Caffeine lưu trong heap của tiến trình Java. Nếu chạy hai backend:
+Lần hai cùng key:
 
 ```text
-Backend A: cache riêng A
-Backend B: cache riêng B
+get(7) -> thấy danh sách -> trả ngay; không gọi repository
 ```
 
-Request PUT đi qua A có thể xóa cache A. B không tự biết chuyện đó và có thể trả dữ liệu cũ đến TTL. `ReentrantReadWriteLock` cũng chỉ bảo vệ thread trong A hoặc trong B, không phải khóa liên máy.
+Category 8 dùng key khác, nên lần nạp category 7 không làm category 8 thành hit.
 
-Muốn mọi instance thấy invalidation gần như ngay lập tức thường cần cache dùng chung (ví dụ Redis) hoặc phát sự kiện invalidation qua message/event. Source hiện tại không làm các việc đó, nên không nên mô tả nó như cache phân tán.
+#### Value là DTO vì sao?
 
-### 8.6 Database transaction, row lock và tồn kho
+`FoodDto` là **Data Transfer Object**: một gói dữ liệu dùng để chuyển thông tin giữa service/controller/API. Nó khác entity ORM thường được dùng để biểu diễn row database và có thể mang trạng thái quản lý bởi ORM.
 
-Database là nơi lưu trạng thái bền vững. Transaction gom nhiều câu lệnh thành một đơn vị: hoặc commit cả đơn vị, hoặc rollback phần chưa thành công. `@Transactional` trên phương thức service thường bao quanh cả chuỗi gọi repository.
+Cache lưu DTO/danh sách DTO để trả dữ liệu menu. Điều đó tạo snapshot: nếu DB đổi mà entry chưa bị xóa hoặc hết hạn, DTO vẫn chứa giá trị cũ. Đây chính là lý do cần invalidation và vì sao checkout không nên dựa vào menu cache.
 
-Tên `findByIdForUpdate`/`readForStockUpdate` gợi ý truy vấn khóa hàng (row lock) trong DB; mục đích là phối hợp những transaction cùng sửa một món. Các lệnh `decreaseStock`/`increaseStock` thường thực hiện cập nhật có điều kiện để không giảm dưới mức cho phép. Cần xem định nghĩa query trong repository để biết chính xác SQL và điều kiện; `FoodService` ở đây chủ yếu điều phối kết quả và chuyển điều kiện thất bại thành lỗi nghiệp vụ.
+#### TTL, `expireAfterWrite`, `maximumSize`, `recordStats`
 
-Ví dụ còn 1 phần ăn, hai checkout cùng lúc:
+Cấu hình Caffeine hiện tại:
+
+```java
+.maximumSize(1_000)
+.expireAfterWrite(Duration.ofMinutes(5))
+.recordStats()
+```
+
+- `maximumSize(1_000)`: đặt giới hạn số entry cho **mỗi cache**, không phải 1.000 entry tổng cho cả hai. Một entry có thể là cả một danh sách dài, do đó số entry không cho biết chính xác số byte RAM. Khi cần giữ giới hạn, Caffeine có thể chọn entry để loại bỏ.
+- `expireAfterWrite(5 phút)`: entry hết hạn sau tối đa khoảng 5 phút tính từ lúc được ghi vào. Đọc entry không đặt lại đồng hồ trong chính sách này. Nếu lấy lại dữ liệu và `put` lại thì thời điểm ghi mới bắt đầu TTL mới.
+- `recordStats()`: bật thống kê trong Caffeine như hit/miss/eviction. Nó chỉ thu thập số liệu nội bộ; muốn xem số liệu phải có code/actuator/metrics nối ra ngoài. Chỉ bật dòng này không tự sinh dashboard.
+
+TTL là lưới an toàn cho entry cũ, nhưng không thay thế invalidation. Ví dụ admin đổi giá sau 10 giây thì clear sau commit làm entry biến mất ngay trên instance đó; nếu bỏ clear, entry có thể giữ giá cũ gần 5 phút.
+
+#### Cache giúp khi nào?
+
+Cache có lợi khi cùng key được đọc lại nhiều lần và dữ liệu không đổi quá thường xuyên. Nếu mỗi request dùng một key mới hoặc dữ liệu đổi liên tục, đa số request vẫn miss; khi đó ứng dụng vừa phải quản lý cache vừa phải query DB. Hiệu quả cần đo bằng workload thực, không suy ra chỉ từ việc code có cache.
+
+### 8.4 Read/write lock và kiểm tra cache hai lần
+
+#### Lock giải quyết vấn đề gì?
+
+Nhiều request chạy song song. Nếu hai request cùng thấy cache rỗng, cả hai có thể cùng query DB và cùng ghi một kết quả. Đây gọi là **cache stampede** ở quy mô nhỏ: nhiều công việc giống nhau bị kích hoạt bởi một cache miss.
+
+`FoodService` có:
+
+```java
+private final ReentrantReadWriteLock menuCacheLock = new ReentrantReadWriteLock();
+```
+
+Đây là lock trong bộ nhớ của object `FoodService`; nó phối hợp thread trên cùng JVM.
+
+#### Read lock
+
+Read lock cho phép nhiều thread cùng giữ khi chỉ đọc. Code dùng nó để thử cache hit:
+
+```java
+menuCacheLock.readLock().lock();
+try {
+    List<FoodDto> cached = cache == null ? null : cache.get(key, List.class);
+    if (cached != null) return cached;
+} finally {
+    menuCacheLock.readLock().unlock();
+}
+```
+
+Nếu có hit, method trả kết quả. Dù có `return` bên trong `try`, Java vẫn chạy `finally` trước khi thật sự rời method, nên lock được nhả.
+
+#### Write lock và lần kiểm tra thứ hai
+
+Khi miss, code nhả read lock và lấy write lock. Write lock chỉ cho một thread vào vùng độc quyền:
 
 ```text
-A đọc/cập nhật tồn kho có điều kiện: thành công, còn 0
-B thử cập nhật: không thỏa điều kiện, không thể bán thêm
+Request A lấy write lock -> query DB -> put vào cache -> nhả lock
+Request B đang chờ -----------------------------> lấy lock sau A
 ```
 
-Menu cache có thể cả A và B cùng hiển thị snapshot “còn 1”; đó chỉ là thông tin hiển thị. Checkout kiểm tra DB mới là nơi phân xử. Đây là lý do không dùng cache làm khóa tồn kho.
+Sau khi B lấy được lock, nó **kiểm tra cache lần hai**. A có thể vừa nạp xong trong lúc B chờ. Nếu thấy entry thì B trả luôn; nếu không có thì B mới query DB. Đây là cách tránh nhiều request cùng key cùng tải một dữ liệu.
 
-### 8.7 Mock, integration test và Testcontainers
+#### Vì sao phải nhả read lock trước khi lấy write lock?
 
-- **Unit test:** kiểm tra một đơn vị nhỏ, thường thay phụ thuộc bằng mock.
-- **Mock:** đối tượng giả do test điều khiển; có thể đặt trước “lần 1 trả món cũ, lần 2 trả món mới” và đếm số lần gọi.
-- **Spring context test:** khởi tạo một phần container Spring thật để xác nhận bean/configuration/wiring hoạt động.
-- **Testcontainers:** khởi động dependency thật (ở đây MySQL trong container) để kiểm tra SQL/transaction gần môi trường thực.
+Read/write lock không tự nâng read lock hiện có thành write lock an toàn trong mẫu này. Code nhả read lock trước, rồi lấy write lock riêng. Sau khi chờ, nó kiểm tra lại dữ liệu vì trạng thái có thể đã đổi trong khoảng trống giữa hai khóa.
 
-`FoodCacheIntegrationTest` có Spring context và cache manager thật nhưng repository mock. Vì vậy tên IntegrationTest không có nghĩa mọi dependency đều là MySQL thật. Các test checkout trong `OrderIntegrationTest` mới là nơi cần xem để xác nhận các kịch bản DB thật đã được cấu hình.
+#### `finally` và nguy cơ deadlock
 
-Test chỉ chứng minh những assertion được viết. Ví dụ verify repository gọi một lần chứng minh một key được cache trong kịch bản đó; nó không chứng minh cache hit rate trong production.
+`finally` bảo đảm `unlock()` được gọi kể cả khi `cache.get` hoặc repository ném exception. Nếu quên nhả khóa, thread khác có thể chờ mãi. Tình trạng nhiều thread chờ khóa lẫn nhau gọi là **deadlock**; mẫu `try/finally` giúp tránh lỗi quên nhả khóa trong luồng này.
 
+#### Đánh đổi của một lock chung
+
+`menuCacheLock` được dùng cho cả danh sách và chi tiết, cho tất cả key. Vì vậy nếu cache miss danh sách đang giữ write lock để query DB, miss chi tiết cũng phải chờ, dù key khác. Cách này dễ phối hợp correctness, nhưng có thể giảm song song khi có nhiều cache miss. Hit vẫn dùng read lock và có thể chạy đồng thời.
+
+### 8.5 Cache cục bộ và cache phân tán
+
+#### “Cục bộ” nghĩa là gì?
+
+Caffeine lưu dữ liệu trong RAM/heap của một tiến trình Java. Nếu chạy backend A và backend B, mỗi tiến trình có Caffeine riêng:
+
+```text
+A: active-foods[7] = snapshot A
+B: active-foods[7] = snapshot B
+```
+
+Hai bản sao có thể khác nhau. Request sửa món chạy vào A thì callback xóa cache của A. A không có kết nối nào trong code hiện tại để báo cho B xóa cache.
+
+#### Lock cũng cục bộ
+
+`ReentrantReadWriteLock` là object Java trong RAM. Nó chỉ điều phối các thread cùng dùng object lock đó, thường là các thread trong một JVM. Nó không khóa database row, không khóa máy khác và không đồng bộ Redis.
+
+#### Nếu nhiều instance thì sao?
+
+Trong ví dụ A/B, sau khi cập nhật, B có thể còn trả snapshot cũ đến khi entry hết TTL hoặc bị loại bỏ. TTL 5 phút giới hạn tuổi tối đa cấu hình, nhưng độ mới tức thời giữa instance không được đảm bảo.
+
+Muốn đồng bộ invalidation giữa nhiều instance, thường cần cache dùng chung hoặc phát event/message khi dữ liệu đổi. Đó là hướng kiến trúc khác; không nên nói source Caffeine hiện tại đã có đồng bộ đó.
+
+### 8.6 Transaction DB, row lock và tồn kho
+
+#### Transaction không phải cache
+
+Transaction bảo vệ thay đổi trong database. Cache là bản sao RAM để đọc nhanh. Hai cơ chế có vai trò khác nhau:
+
+- Transaction: “thay đổi DB có commit/rollback đúng không?”
+- Cache: “lần đọc sau có thể dùng bản sao RAM không?”
+
+`@Transactional` bao quanh luồng service/repository theo cấu hình Spring. Cache invalidation được đặt sau commit để nối hai cơ chế đúng thứ tự.
+
+#### Row lock là gì?
+
+Row là một dòng trong bảng, ví dụ dòng món Phở ID 42. Row lock là khóa database áp lên dòng đó để các transaction khác không thể cùng sửa dòng theo cách gây xung đột trước khi transaction hiện tại kết thúc.
+
+Tên repository như `findByIdForUpdate` thường biểu thị query kiểu `SELECT ... FOR UPDATE`. Cần mở repository để xác nhận annotation/SQL thực tế; chỉ nhìn tên method chưa đủ kết luận chính xác DB lock nào được dùng.
+
+#### Cập nhật tồn kho có điều kiện
+
+Ví dụ còn một phần, hai khách cùng mua một phần:
+
+```text
+DB ban đầu: stock = 1
+A gửi UPDATE giảm 1 với điều kiện stock >= 1 -> cập nhật 1 row, stock còn 0
+B gửi cùng điều kiện -> điều kiện stock >= 1 không còn đúng, cập nhật 0 row
+```
+
+Service nhìn số row cập nhật để phân biệt thành công/thất bại rồi đọc snapshot để đưa ra lỗi phù hợp như thiếu tồn kho hoặc xung đột cập nhật. Chi tiết SQL nằm ở `FoodRepository`, không phải trong `FoodService`.
+
+#### Vì sao không đọc stock từ cache khi checkout?
+
+Hai request có thể cùng đọc cache “còn 1” trước khi một request nào kịp invalidation. Nếu cả hai dùng snapshot đó như quyết định cuối, cả hai có thể bán cùng phần hàng. Database transaction/conditional update là nơi đồng bộ và phân xử; cache menu chỉ giúp hiển thị nhanh.
+
+### 8.7 Unit test, mock, Spring context test và Testcontainers
+
+#### Unit test
+
+Unit test tập trung vào một lớp hoặc một quy tắc nhỏ. Nó thường thay các hệ thống bên ngoài bằng mock để test nhanh, lặp lại ổn định. Ví dụ test `AuthBulkhead` không cần web server hay database.
+
+#### Mock là gì?
+
+Mock là object giả có thể lập trình hành vi và theo dõi lời gọi. Ví dụ:
+
+```java
+when(repository.findAllActiveDtos()).thenReturn(List.of(food));
+```
+
+Nghĩa là: “khi service gọi method này trên mock repository, trả danh sách `food` đã chuẩn bị”. Sau đó:
+
+```java
+verify(repository, times(1)).findAllActiveDtos();
+```
+
+nghĩa là: “xác nhận method đó được gọi đúng một lần”.
+
+Mock tốt để kiểm tra service có gọi dependency đúng số lần và xử lý kết quả ra sao. Nhưng mock không chạy SQL, không kiểm tra index, không mô phỏng lock thật của MySQL.
+
+#### Spring context test
+
+`FoodCacheIntegrationTest` dùng `@SpringJUnitConfig`, import `FoodService` và `FoodCacheConfiguration`. Như vậy Spring thật tạo bean và wiring; cache manager Caffeine cũng thật. Tuy nhiên test tự khai báo repository bằng Mockito mock. Vì thế mức test là:
+
+```text
+Spring wiring thật + cache thật + repository giả
+```
+
+Nó kiểm tra tích hợp giữa service và cache/config, nhưng không phải test DB thật dù tên class có từ “Integration”.
+
+#### Testcontainers
+
+Testcontainers có thể khởi động MySQL trong container để test truy vấn, transaction và lock với database thật. Đây gần production hơn mock, nhưng vẫn không tự chứng minh mọi tình huống production; cấu hình, version và workload test vẫn quan trọng.
+
+#### Test chứng minh gì và không chứng minh gì?
+
+- Test verify repository gọi một lần: chứng minh cache tránh query lặp trong kịch bản và key test đó.
+- Test kiểm tra cache entry null sau update: chứng minh entry bị evict trong setup test đó.
+- Test MySQL/Testcontainers: kiểm tra hành vi SQL/transaction được bao phủ.
+- Benchmark: đo latency/throughput dưới tải và điều kiện đã chạy.
+
+Một loại bằng chứng không thay thế loại kia. Unit test không nói tốc độ production; benchmark tốt không chứng minh mọi transaction edge case; Spring mock test không chứng minh SQL MySQL đúng.
 ## 9. Giải thích sâu AuthBulkhead
 
 ### 9.1 Thread, tác vụ và semaphore
