@@ -11,12 +11,14 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.cache.CacheManager;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.test.context.ActiveProfiles;
@@ -50,8 +52,12 @@ import static org.mockito.Mockito.*;
 @ActiveProfiles("test")
 @Testcontainers
 class OrderIntegrationTest {
-    @Container static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.4")
-            .withDatabaseName("order_integration").withInitScript("db/schema.sql");
+    @Container static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.4.13")
+            .withDatabaseName("order_integration")
+            .withCommand("--character-set-server=utf8mb4", "--collation-server=utf8mb4_0900_as_ci",
+                    "--transaction-isolation=REPEATABLE-READ", "--default-storage-engine=InnoDB",
+                    "--default-time-zone=+00:00")
+            .withInitScript("db/schema.sql");
 
     @DynamicPropertySource static void database(DynamicPropertyRegistry properties) {
         properties.add("spring.datasource.url", MYSQL::getJdbcUrl);
@@ -105,6 +111,26 @@ class OrderIntegrationTest {
                 "SELECT COALESCE(SUM(quantity), 0) FROM cart_items WHERE cart_id = 1", Integer.class);
         assertEquals(3, placed + remaining);
         assertEquals(before - placed, stock(1));
+    }
+
+    @Test void concurrentCustomersCanAddHotFoodWhileAnotherCustomerChecksOut() throws Exception {
+        db.update("DELETE FROM cart_items WHERE cart_id IN (1, 2, 3)");
+        db.update("INSERT INTO cart_items (cart_id, food_id, quantity) VALUES (1, 1, 2)");
+        int before = stock(1);
+
+        var results = raceThree(
+                () -> service.create(CUSTOMER, dineIn()).items().stream()
+                        .filter(item -> item.foodId() == 1).findFirst().orElseThrow().quantity(),
+                () -> carts.addToCart(5L, add(1, 1)).items().stream()
+                        .filter(item -> item.food().id() == 1).findFirst().orElseThrow().quantity(),
+                () -> carts.addToCart(6L, add(1, 1)).items().stream()
+                        .filter(item -> item.food().id() == 1).findFirst().orElseThrow().quantity());
+
+        assertEquals(List.of(2, 1, 1), results);
+        assertEquals(before - 2, stock(1));
+        assertEquals(0, db.queryForObject("SELECT COUNT(*) FROM cart_items WHERE cart_id = 1", Integer.class));
+        assertEquals(1, db.queryForObject("SELECT quantity FROM cart_items WHERE cart_id = 2 AND food_id = 1", Integer.class));
+        assertEquals(1, db.queryForObject("SELECT quantity FROM cart_items WHERE cart_id = 3 AND food_id = 1", Integer.class));
     }
 
     @Test void concurrentDoubleCheckoutWithDifferentKeysCreatesOnlyOneOrder() throws Exception {
@@ -307,6 +333,22 @@ class OrderIntegrationTest {
         }
     }
 
+    private static <T> List<T> raceThree(Callable<T> first, Callable<T> second, Callable<T> third) throws Exception {
+        var start = new CyclicBarrier(3);
+        try (var workers = Executors.newVirtualThreadPerTaskExecutor()) {
+            var a = workers.submit(() -> { start.await(5, TimeUnit.SECONDS); return first.call(); });
+            var b = workers.submit(() -> { start.await(5, TimeUnit.SECONDS); return second.call(); });
+            var c = workers.submit(() -> { start.await(5, TimeUnit.SECONDS); return third.call(); });
+            try {
+                return List.of(a.get(15, TimeUnit.SECONDS), b.get(15, TimeUnit.SECONDS), c.get(15, TimeUnit.SECONDS));
+            } finally {
+                a.cancel(true);
+                b.cancel(true);
+                c.cancel(true);
+            }
+        }
+    }
+
     @Test void checkoutPersistsSnapshotsUpdatesStockAndClearsCart() {
         int originalStock = stock(1);
         var order = service.create(CUSTOMER, dineIn());
@@ -351,6 +393,54 @@ class OrderIntegrationTest {
         assertEquals(16, db.queryForObject("SELECT COUNT(*) FROM order_items", Integer.class));
         assertEquals(originalStock, stock(1));
         assertEquals(originalCartItems, db.queryForObject("SELECT COUNT(*) FROM cart_items WHERE cart_id = 1", Integer.class));
+    }
+
+    @Test void transientLockFailureDuringCheckoutRetriesInFreshTransactionAndCommitsOnce() {
+        int beforeFood1 = stock(1);
+        int beforeFood2 = stock(2);
+        int beforeFood14 = stock(14);
+        var clearAttempts = new AtomicInteger();
+        doAnswer(call -> {
+            call.callRealMethod();
+            if (clearAttempts.incrementAndGet() < 3) {
+                throw new CannotAcquireLockException("Simulated MySQL 1213 deadlock on cart clear");
+            }
+            return null;
+        }).when(cartTarget()).clearCart(anyLong());
+
+        var order = service.create(CUSTOMER, dineIn(), "retry-deadlock-ok");
+
+        assertEquals(3, clearAttempts.get(), "Phải rollback 2 lần deadlock đầu và thành công ở lần thứ 3");
+        assertEquals(OrderStatus.PENDING, order.status());
+        assertEquals(9, orderCount());
+        assertEquals(19, db.queryForObject("SELECT COUNT(*) FROM order_items", Integer.class));
+        assertEquals(beforeFood1 - 2, stock(1));
+        assertEquals(beforeFood2 - 1, stock(2));
+        assertEquals(beforeFood14 - 2, stock(14));
+        assertEquals(0, db.queryForObject("SELECT COUNT(*) FROM cart_items WHERE cart_id = 1", Integer.class));
+        assertEquals(1, keyRows(CUSTOMER));
+        assertEquals(order, service.create(CUSTOMER, dineIn(), "retry-deadlock-ok"));
+    }
+
+    @Test void exhaustedTransientLockRetriesRollBackEveryAttemptCleanly() {
+        int beforeFood1 = stock(1);
+        int beforeCartItems = db.queryForObject("SELECT COUNT(*) FROM cart_items WHERE cart_id = 1", Integer.class);
+        var clearAttempts = new AtomicInteger();
+        doAnswer(call -> {
+            call.callRealMethod();
+            clearAttempts.incrementAndGet();
+            throw new CannotAcquireLockException("Persistent MySQL 1213 deadlock");
+        }).when(cartTarget()).clearCart(anyLong());
+
+        assertThrows(CannotAcquireLockException.class,
+                () -> service.create(CUSTOMER, dineIn(), "retry-deadlock-exhausted"));
+
+        assertEquals(3, clearAttempts.get(), "Chỉ thử tối đa maxAttempts = 3 lần (không bị chồng tầng)");
+        assertEquals(8, orderCount());
+        assertEquals(16, db.queryForObject("SELECT COUNT(*) FROM order_items", Integer.class));
+        assertEquals(beforeFood1, stock(1));
+        assertEquals(beforeCartItems, db.queryForObject("SELECT COUNT(*) FROM cart_items WHERE cart_id = 1", Integer.class));
+        assertEquals(0, keyRows(CUSTOMER));
     }
 
     @Test void unavailableOrMissingFoodRollsBackEarlierReservations() {

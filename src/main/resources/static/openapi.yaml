@@ -73,6 +73,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '409':
           $ref: '#/components/responses/Conflict'
+        '503':
+          $ref: '#/components/responses/AuthOverloaded'
         '415':
           $ref: '#/components/responses/UnsupportedMediaType'
         '500':
@@ -115,6 +117,8 @@ paths:
           $ref: '#/components/responses/UnsupportedMediaType'
         '429':
           $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/AuthOverloaded'
         '500':
           $ref: '#/components/responses/InternalServerError'
   /api/foods:
@@ -422,10 +426,11 @@ paths:
         thiếu kho trả 409 INSUFFICIENT_STOCK. Không có phí giao hàng/thuế trong tổng.
         paymentMethod chỉ ghi nhận phương thức, không thực hiện thanh toán.
         Checkout và mọi thao tác ghi giỏ của cùng khách dùng chung khóa hàng.
-        Deadlock/hết thời gian chờ khóa trả 409 CONCURRENT_UPDATE;
         Giá, trạng thái và tồn kho checkout luôn được đọc từ dữ liệu giao dịch MySQL;
         cache thực đơn chỉ phục vụ API đọc và không quyết định checkout.
-        server không tự retry.
+        Với lỗi khóa thoáng qua (deadlock/hết thời gian chờ khóa), server tự thử lại
+        có giới hạn (mặc định tối đa 3 lần, chờ tăng dần) ở transaction mới; nếu vẫn
+        xung đột thì rollback và trả 409 CONCURRENT_UPDATE để client gửi lại.
 
         Idempotency-Key (tùy chọn, Pha 2): client tạo một key cho mỗi ý định đặt
         hàng và dùng lại đúng key đó khi retry. Key thuộc phạm vi khách trong JWT.
@@ -851,8 +856,8 @@ components:
         INVALID_ORDER_TRANSITION (xử lý đơn), STOCK_RESTORE_CONFLICT (hoàn kho vượt giới hạn),
         IDEMPOTENCY_KEY_REUSED (checkout: Idempotency-Key đã dùng cho payload khác),
         CONFLICT (ràng buộc DB, gồm UNIQUE/FK/CHECK),
-        CONCURRENT_UPDATE (deadlock/hết thời gian chờ khóa; transaction rollback,
-        có thể gửi lại; server không tự retry).
+        CONCURRENT_UPDATE (deadlock/hết thời gian chờ khóa sau khi server đã hết số
+        lần tự thử lại có giới hạn; transaction rollback, client có thể gửi lại).
       content:
         application/json:
           schema:
@@ -871,6 +876,20 @@ components:
           schema:
             type: integer
             minimum: 1
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    AuthOverloaded:
+      description: Bulkhead xác thực đã đầy hoặc chờ quá thời hạn; thử lại sau.
+      headers:
+        Retry-After:
+          description: Số giây cần chờ trước khi thử lại.
+          schema:
+            type: integer
+            minimum: 1
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
       content:
         application/json:
           schema:

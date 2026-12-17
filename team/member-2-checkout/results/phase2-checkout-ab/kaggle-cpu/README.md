@@ -80,8 +80,11 @@ Số trong ngoặc là khoảng min–max của 3 lần lặp.
 
 ## Giới hạn và vấn đề phát hiện
 
-- **Deadlock hiếm ở `POST /api/cart/items` khi bật kiểm soát đồng thời:** 1 lần ở lần lặp 1 và 1 lần ở lần lặp 3 của cấu hình 1 món, trên 2 000 lần thêm món vào giỏ mỗi lượt (xem `1item/run1/server-B.log`, `1item/run3/server-B.log`). Server trả `409 CONCURRENT_UPDATE` và rollback, dữ liệu không sai; client có thể gửi lại. Nhiều khả năng do thêm dòng `cart_items` (S-lock khóa ngoại tới `foods`) tranh với checkout của khách khác đang giữ X-lock trên cùng hàng `foods` và khóa trên index của `cart_items` khi dọn giỏ. Chưa xử lý trong Pha 2. Có thể cân nhắc retry phía client cho lỗi 409 này, hoặc thứ tự khóa thống nhất cho thao tác giỏ.
-- MySQL là **8.0.46** chứ không phải 8.4 như ghi trong kế hoạch. Đây là phiên bản notebook cài cho mọi mốc benchmark trên Kaggle.
+- **Hai deadlock lịch sử ở `POST /api/cart/items`:** log cũ run 1 và run 3 ghi MySQL error `1213`, SQLState `40001`, được `GlobalErrors` ánh xạ thành `409 CONCURRENT_UPDATE` (xem [`run 1 backend log`](1item/run1/server-B.log), [`run 3 backend log`](1item/run3/server-B.log)). `CartService.addToCart` chạy trong `@Transactional`, nên transaction rollback khi deadlock. Artifact cũ không có request-level audit dòng giỏ ngay sau lỗi; audit cuối lượt không cho thấy sai tồn kho. Log cũ không có deadlock graph/SQL cycle, nên nguyên nhân khóa chi tiết chưa được xác nhận.
+- Nhóm chọn sửa bằng cách khóa món trước khi ghi `cart_items`; bản sửa được tích hợp tại commit `9775ca057362b18af5f14cfe6e360f09f735de74`. Unit test và race test MySQL đã chạy; `OrderIntegrationTest` đạt 34/34.
+- **Kiểm chứng sau sửa:** ba lượt A/B một món trên Kaggle CPU, MySQL `8.4.13`, Java 21, k6 `2.4.0`, 100 VU, 2.000 vòng mỗi lượt. Cả ba lượt B không có `iteration_setup_failure`, checkout/cancel `409 CONCURRENT_UPDATE` hoặc `5xx`; stock drift, oversell, đơn trùng và hoàn kho trùng bằng 0. Cả ba `server-B.log` không có dấu hiệu `1213`, `40001`, `Deadlock` hoặc `CONCURRENT_UPDATE`. Đây là kiểm chứng cho workload và môi trường nêu trên, không phải khẳng định mọi tải đều không thể deadlock. Raw report và log B: [deadlock-fix-1item-r1-r3.zip](deadlock-fix-1item-r1-r3.zip).
+- Đánh đổi hiệu năng của lượt B so với A: checkout RPS lần lượt là `103.5→87.5`, `95.5→82.2`, `99.4→84.6`; checkout P95 là `1695.1→2070.8 ms`, `1719.8→2492.4 ms`, `1696.2→2263.8 ms`.
+- Các benchmark lịch sử trong README này dùng MySQL **8.0.46**; ba lượt kiểm chứng bản sửa ở trên dùng MySQL **8.4.13**. Không gộp hai môi trường thành một phép đo.
 - k6, backend và MySQL chạy chung 4 vCPU, nên k6 cũng chiếm CPU của hệ thống được đo.
 - Kịch bản cố ý dồn tranh chấp vào 1–2 món để làm lộ lỗi đồng thời, không phản ánh phân bố đơn hàng thực tế.
 

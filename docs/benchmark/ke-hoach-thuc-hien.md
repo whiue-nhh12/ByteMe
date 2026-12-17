@@ -8,11 +8,11 @@
 | Commit nền | `510f6415b6af535ceec77213f0b0c7d5082123f7` (HEAD lúc lập kế hoạch; working tree sạch) |
 | Java | Java 21; ghi lại đầy đủ `java -version` trong mỗi phiên Kaggle |
 | Backend | Spring Boot 3.5.16; Jar phải build từ commit tương ứng với mốc đang đo |
-| MySQL | 8.4; lưu `SELECT VERSION()` và tag/image/package chính xác. Compose hiện khai báo `mysql:8.4` |
+| MySQL | 8.4 LTS; local/Testcontainers pin `mysql:8.4.13`; InnoDB, `utf8mb4`/`utf8mb4_0900_as_ci`, `REPEATABLE-READ`, session UTC; lưu `SELECT VERSION()` và các giá trị thực tế mỗi lượt |
 | Kaggle | Accelerator `None` (CPU), Internet `ON`; phiên trước ghi 4 vCPU / 30 GB RAM. Đo lại bằng `lscpu`, `/proc/meminfo` ở đầu mỗi phiên vì tài nguyên Kaggle có thể đổi |
 | K6 | Lưu phiên bản lệnh `k6 version` trước lượt đầu; dùng đúng phiên bản đó cho các mốc sau |
 | JVM | `-Xms2g -Xmx6g` |
-| HikariCP | `maximumPoolSize=50` |
+| HikariCP | `maximumPoolSize=50` (ứng dụng dùng `DB_POOL_SIZE`, mặc định `50`) |
 | Tomcat | `threads.max=200` |
 | MySQL placement | Cùng Kaggle VM với backend và k6, như notebook cũ; ghi CPU tiến trình k6 để thấy overhead của load generator |
 | Dữ liệu đọc | Schema của commit đang chạy, seed cố định từ `BASE_COMMIT`, cộng 6.000 món từ `make-benchmark-foods.py`; ghi hash và số dòng trước mỗi mốc |

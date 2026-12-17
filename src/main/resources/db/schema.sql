@@ -1,4 +1,4 @@
--- ByteMe: MySQL 8.4, seven business tables plus checkout_idempotency (phase 2). Times are UTC.
+-- ByteMe standard: MySQL 8.4 LTS (validated on 8.4.13), InnoDB, utf8mb4_0900_as_ci. Times are UTC.
 -- Initializes missing tables; existing tables are not automatically upgraded.
 SET NAMES utf8mb4 COLLATE utf8mb4_0900_as_ci;
 SET time_zone = '+00:00';

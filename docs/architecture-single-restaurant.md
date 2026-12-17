@@ -67,7 +67,7 @@ flowchart TB
 
     Security --> Controllers
 
-    DB[("MySQL 8.4: users, categories, foods, carts, cart_items, orders, order_items")]
+    DB[("MySQL 8.4.13: users, categories, foods, carts, cart_items, orders, order_items")]
     Repositories --> DB
 ```
 

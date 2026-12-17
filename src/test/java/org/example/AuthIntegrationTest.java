@@ -28,8 +28,12 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 @org.springframework.context.annotation.Import(AuthIntegrationTest.OtherModuleController.class)
 @SpringBootTest @AutoConfigureMockMvc(print=MockMvcPrint.NONE) @Testcontainers
 class AuthIntegrationTest {
-    @Container static final MySQLContainer<?> MYSQL=new MySQLContainer<>("mysql:8.4")
-        .withDatabaseName("auth_integration").withInitScript("db/schema.sql");
+    @Container static final MySQLContainer<?> MYSQL=new MySQLContainer<>("mysql:8.4.13")
+            .withDatabaseName("auth_integration")
+            .withCommand("--character-set-server=utf8mb4", "--collation-server=utf8mb4_0900_as_ci",
+                    "--transaction-isolation=REPEATABLE-READ", "--default-storage-engine=InnoDB",
+                    "--default-time-zone=+00:00")
+            .withInitScript("db/schema.sql");
     @DynamicPropertySource static void config(DynamicPropertyRegistry r) {
         r.add("spring.datasource.url",MYSQL::getJdbcUrl);r.add("spring.datasource.username",MYSQL::getUsername);
         r.add("spring.datasource.password",MYSQL::getPassword);

@@ -1,42 +1,38 @@
-| KẾ HOẠCH CÔNG VIỆC PHA 2 — BYTEME Tối ưu hiệu năng đọc thực đơn và đảm bảo tính đúng đắn giao dịch checkout/hủy đơn trên Kaggle CPU Tài liệu thống nhất cho nhóm 3 thành viên — Áp dụng cho hệ thống ByteMe sau Pha 1 |
+# Kế hoạch công việc Pha 2 — ByteMe
 
-| --- |
+Tối ưu hiệu năng đọc thực đơn và bảo đảm tính đúng đắn của checkout, hủy đơn và benchmark trên Kaggle CPU.
 
-
-
-1. Mục tiêu, Phạm vi và Gắn kết Thuộc tính Chất lượng
+## 1. Mục tiêu, phạm vi và thuộc tính chất lượng
 
 Pha 2 cải tiến hệ thống ByteMe (Java 21, Spring Boot 3.5.16, MySQL 8.x, kiến trúc phân tầng kiểm tra bằng ArchUnit) dựa trên hai lỗ hổng đã được ghi nhận ở Pha 1 (docs/architecture-single-restaurant.md, docs/database-design.md, team/member-1-db/results/phase1-baseline/).
 
-## Cập nhật công nghệ và trạng thái thực tế — 06/12/2026
+## Công nghệ và kết quả đã có
 
 ### Công nghệ thống nhất theo dự án đã triển khai
 
 - Ngôn ngữ/phiên bản biên dịch: Java 21; môi trường kiểm chứng hiện có dùng OpenJDK 21.0.13.1. Maven Wrapper 3.3.4 gọi Apache Maven 3.9.11; Maven Compiler Plugin 3.14.1; Spring Boot 3.5.16. Không nâng phiên bản chỉ để đồng nhất tài liệu nếu không có vấn đề tương thích.
-- Cơ sở dữ liệu thống nhất ở mức tương thích MySQL 8.x. Môi trường Docker local, Testcontainers và ba mốc Kaggle `base`/`db`/`db-cache` trong `kaggle/results/phase2/bao-cao-ket-qua.md` ghi MySQL 8.4.13. Benchmark checkout A/B ngày 02/12/2026 dùng MySQL 8.0.46. Benchmark cache bật/tắt trong `team/member-3-cache/benchmark/cache-toggle/benchmark-analysis.md` không lưu phiên bản MySQL; không gán phiên bản của benchmark Kaggle khác cho artifact này.
+- Cấu hình hiện hành: MySQL 8.4 LTS (local/Testcontainers pin `8.4.13`), InnoDB, `utf8mb4`/`utf8mb4_0900_as_ci`, `REPEATABLE-READ`, session timezone UTC và Hikari tối đa 50 kết nối. Các benchmark cũ giữ nguyên môi trường đã đo: Kaggle `base`/`db`/`db-cache` ghi MySQL 8.4.13; checkout A/B ngày 02/12/2026 dùng MySQL 8.0.46; benchmark cache `RATE=30` không lưu phiên bản MySQL.
 - Máy Kaggle của ba mốc `base`/`db`/`db-cache`: CPU, 4 vCPU, khoảng 31.34–31.39 GiB RAM. Các lượt này dùng 50 VU và pacing 100 ms. Benchmark cache bật/tắt riêng dùng `RATE=30` theo hồ sơ; phần metadata môi trường của artifact đó chưa đủ để xác minh Kaggle, CPU/RAM hay commit. Không gộp hai bộ benchmark thành cùng workload.
 - Cache: Caffeine in-process trên một backend instance. Kiểm thử hồi quy dùng Maven Wrapper và MySQL 8.4.13 qua Testcontainers.
 
-### Tiến độ có bằng chứng tại thời điểm cập nhật
+### Kết quả đã ghi nhận
 
-- **Đã triển khai:** tối ưu truy vấn/schema DB, cache thực đơn, kiểm soát checkout/hủy đơn và Idempotency-Key; các ca chính trong ma trận có integration test. Trên commit `8700760ec17deabfc4a62fbe5c2848ea4488edde`, `./mvnw test` chạy ngày 06/12/2026 đạt 125 test, 0 failure, 0 error, 0 skipped. Docker Compose local chạy với MySQL 8.4.13 và `/actuator/health` trả `UP`.
+- **Đã triển khai:** tối ưu truy vấn/schema DB, cache thực đơn, kiểm soát checkout/hủy đơn và Idempotency-Key; các ca chính có integration test. Lần chạy `./mvnw.cmd test` gần nhất trên working tree hiện tại (08/12/2026, Testcontainers MySQL 8.4.13) đạt 128 test, 0 failure, 0 error, 0 skipped.
 - **Benchmark cache bật/tắt:** 3 lượt mỗi cấu hình ở `RATE=30`, workload gồm 40% toàn menu, 30% danh mục và 30% chi tiết. Sáu lượt không có HTTP lỗi hoặc dropped iteration; median P95 giảm lần lượt 71,7%, 61,2% và 28,3%. ZIP có raw observations nhưng không ghi commit, MySQL, Kaggle hay CPU/RAM.
 - **Benchmark Kaggle `base`/`db`/`db-cache`:** 3 lượt cho mỗi endpoint, 50 VU/pacing 100 ms, MySQL 8.4.13; riêng `db-cache` có 3 lượt cache lạnh và 3 lượt cache ấm. Mốc này chạy trên SHA `02635a5`; cơ chế cache-fill/invalidation đã thay đổi trong source hiện tại. Đây không phải benchmark source cuối hoặc benchmark `RATE=30`.
 - **Checkout A/B:** có 3 lượt lặp cho từng cấu hình giỏ 1 món và 2 món trên commit `abfc0d9`, MySQL 8.0.46. Nhánh bật kiểm soát đạt các invariant correctness trong báo cáo; còn ghi nhận deadlock hiếm ở thao tác thêm món vào giỏ khi tranh chấp với checkout.
-- **Còn thiếu theo phạm vi nghiệm thu rút gọn:** benchmark Base–source cuối trên cùng workload/môi trường ở `RATE=30`, tối thiểu ba lượt mỗi bên, kèm raw data và metadata đầy đủ. Benchmark riêng mốc DB, EXPLAIN sau tối ưu và cache lạnh/ấm đã có nhưng là phần bổ sung; không thay cho cặp bắt buộc này.
+- **Còn thiếu theo phạm vi nghiệm thu rút gọn hiện được phân công:** ba lượt Final mới cho mỗi endpoint `GET /api/foods?categoryId=1` và `GET /api/foods/1`, dùng workload lịch sử 50 VU/pacing 100 ms, warm-up 2 phút, đo 5 phút. Ghép với ba lượt Base/endpoint đã có trong `run-summary-template.csv`; không đo lại Base nếu summary theo lượt đủ dùng. Hai batch khác thời điểm/session; raw Base và hash script gốc không có trong workspace nên phải công khai giới hạn này. Không thêm `GET /api/foods` toàn menu vì thiếu baseline tương ứng.
 - `kaggle/results/phase2/bao-cao-ket-qua.md`, `team/member-3-cache/docs/menu-cache.md` và `kaggle/results/phase2/raw/README.md` ghi riêng từng bộ benchmark và metadata. Raw archive Kaggle được báo cáo ở `D:\Download1\...`; repository chưa có raw hoặc đường dẫn chia sẻ chung.
-
-Các trạng thái trên là ảnh chụp tiến độ, không thay đổi tiêu chí kỹ thuật bên dưới. Một hạng mục chỉ được đánh dấu hoàn tất khi có bằng chứng gắn với đúng mã nguồn/môi trường và đáp ứng tiêu chí của hạng mục.
 
 ### Phạm vi nghiệm thu rút gọn phục vụ báo cáo/thuyết trình
 
 Nhóm ưu tiên hoàn thành khoảng 70–80% phạm vi công việc ban đầu, tập trung chứng minh tác dụng của bản cuối so với Base Pha 1. Mục này điều chỉnh các nhiệm vụ benchmark, tiêu chí nghiệm thu và gói bàn giao bên dưới. Khi có khác biệt, phạm vi rút gọn này được ưu tiên; các phép đo chi tiết còn lại là tùy chọn, không chặn báo cáo/thuyết trình.
 
-1. **Bằng chứng hiệu năng đọc Base → bản cuối:** dùng cùng máy Kaggle CPU, cùng phiên bản phần mềm/DB, dataset, workload và thời lượng; cố định `RATE=30`; chạy tối thiểu 3 lượt cho mỗi phiên bản. Báo cáo P50/P95/P99, RPS, HTTP error và dropped iterations cho GET danh sách món và GET chi tiết món. Lưu raw CSV/JSON và ghi commit/môi trường. Nếu benchmark cache hiện có không trùng workload hoặc thiếu metadata để so trực tiếp với Base, chỉ cần chạy cặp Base/bản cuối này; không chạy lại đủ bốn mốc.
-2. **Bằng chứng correctness checkout:** tái sử dụng benchmark A/B Kaggle đã lưu (3 lượt cho mỗi cấu hình giỏ 1 món/2 món) và kết quả `./mvnw test` gần nhất: 125 test đạt trên commit mã nguồn `8700760`; các commit kế tiếp chỉ thay đổi tài liệu. Nêu rõ benchmark A/B là commit `abfc0d9`/MySQL 8.0.46, không đại diện chính xác cho hiệu năng commit cuối; chỉ chạy lại nếu nhóm sửa logic checkout sau benchmark.
+1. **Bằng chứng hiệu năng đọc Base → bản cuối:** giữ ba lượt Base mỗi endpoint đã có; chạy ba lượt Final cho từng endpoint có baseline trên cùng cấu hình workload đã ghi: 50 VU/pacing 100 ms, warm-up 2 phút, đo 5 phút. Dùng Java 21, MySQL 8.4.13 và dataset 6.000 món. Báo P50/P95/P99, RPS, HTTP error, drops, CPU/RAM nếu thu được; lưu raw CSV/JSON và metadata Final. Do Base và Final khác thời điểm/session, nêu rõ giới hạn; Base summary theo lượt có trong repo nhưng raw archive/script hash gốc không có trong workspace. Không đưa endpoint toàn menu vào so sánh nếu không có baseline.
+2. **Bằng chứng correctness checkout/giỏ:** tái sử dụng Maven suite gần nhất (128 test đạt) nếu log xác nhận suite chạy trên Final sau thay đổi khóa giỏ; nếu không xác minh được SHA/thời điểm, chạy `./mvnw test` một lần trên Final và lưu kết quả. Chạy A/B mục tiêu trên Final cho nhiều add-to-cart cùng customer/food và add-to-cart đồng thời checkout cùng customer. Ghi request/status/SQLState/log/audit stock-cart-order. Không chạy lại toàn bộ tải checkout cũ. Benchmark A/B lịch sử thuộc commit `abfc0d9`/MySQL 8.0.46, không đại diện cho Final/MySQL 8.4.13.
 3. **Báo cáo kết luận:** tổng hợp số đo Base–bản cuối, kết quả correctness, thay đổi đã làm, đánh đổi và giới hạn. Giữ đầy đủ các số liệu/raw metrics đã thu được trong phụ lục hoặc liên kết tới artifact gốc; không cần phát sinh metric phụ nếu không còn thời gian.
 
-Các việc được chuyển sang **ngoài phạm vi nghiệm thu rút gọn**: benchmark riêng từng mốc DB và DB + Cache; đủ bốn giai đoạn trên cùng workload; cache lạnh riêng; hit ratio, CPU/RAM; sinh hàng chục nghìn orders để khảo sát EXPLAIN; tái chạy toàn bộ benchmark checkout chỉ để khớp commit cuối. Có thể đưa kết quả EXPLAIN/code vào phần mô tả kỹ thuật, nhưng không khẳng định riêng tối ưu DB tạo ra mức tăng hiệu năng nếu chưa đo tách biệt.
+Các việc được chuyển sang **ngoài phạm vi nghiệm thu rút gọn**: benchmark riêng từng mốc DB và DB + Cache; đủ bốn giai đoạn trên cùng workload; cache lạnh riêng; sinh hàng trăm nghìn orders để khảo sát hiệu năng; tái chạy toàn bộ benchmark checkout chỉ để khớp commit cuối. Giữ T2/T3/EXPLAIN và cold/warm cũ như kết quả bổ sung với giới hạn đã ghi. Có thể đưa EXPLAIN/code vào phần mô tả kỹ thuật, nhưng không khẳng định riêng tối ưu DB tạo ra mức tăng hiệu năng nếu chưa đo tách biệt.
 
 | Thuộc tính chất lượng | Vấn đề tồn đọng ở Pha 1 | Cải tiến Pha 2 | Cách chứng minh Trước / Sau trên Kaggle |
 
@@ -130,19 +126,19 @@ Thành viên 1 — Baseline, Tối ưu DB (`EXPLAIN`) & Điều phối Benchmark
 
 •  Nhiệm vụ:
 
-1. Cố định commit Base Pha 1 và commit bản cuối; dùng Java 21, Spring Boot 3.5.16, cùng một phiên bản MySQL 8.x và cùng dataset/workload cho phép đo Base–bản cuối. Ghi chính xác phiên bản DB, máy Kaggle và lệnh chạy; không yêu cầu đo CPU/RAM.
+1. Dùng Final SHA đã chốt `8e27268c2ca49f76d2b2cb2f14199d8852bc7590`; chạy phía Final bằng Java 21, MySQL 8.4.13, dataset 6.000 món và workload lịch sử 50 VU/pacing 100 ms, warm-up 2 phút, đo 5 phút. Ghi chính xác DB, máy Kaggle, runner/hash và lệnh; không yêu cầu đo CPU/RAM.
 
-2. Dùng một workload k6 chỉ đọc thực đơn, không gọi POST /api/auth/token; chạy tối thiểu 3 lượt cho Base và 3 lượt cho bản cuối ở `RATE=30`. Thu thập raw data, P50/P95/P99, RPS, HTTP error và dropped iterations cho danh sách món và chi tiết món.
+2. Chạy 3 lượt cho mỗi endpoint có baseline (`GET /api/foods?categoryId=1`, `GET /api/foods/1`); giữ ba lượt Base đã ghi trong CSV. Thu thập raw data Final, P50/P95/P99, RPS, HTTP errors/drops. Không thêm toàn bộ menu.
 
 3. Tóm tắt các truy vấn/schema đã thay đổi và dẫn chiếu EXPLAIN hiện có. EXPLAIN sau tối ưu, orders dataset lớn và phép đo tác động từng index là tùy chọn; không tuyên bố mức cải thiện riêng của DB khi chưa có số đo tách biệt.
 
 4. Ghi nhận các thay đổi DB đã tích hợp và bảo đảm bộ test hiện có chạy đạt. Đo tách riêng mốc `DB` là tùy chọn, không phải điều kiện cho báo cáo rút gọn.
 
-5. Điều phối cặp Base–bản cuối trên cùng máy và cùng cấu hình. Có thể dùng benchmark cache bật/tắt hiện có làm bằng chứng bổ sung về tác dụng của cache; không bắt buộc chạy lại đủ bốn mốc hay đo cache lạnh riêng.
+5. Điều phối so sánh Base lịch sử với Final mới theo endpoint/cấu hình. Ghi rõ các lượt khác session/thời điểm và thiếu raw/script hash Base; không mô tả chúng là cặp chạy cùng máy/phiên. Giữ benchmark cache bật/tắt làm bằng chứng bổ sung; không bắt buộc chạy lại đủ bốn mốc hay đo cache lạnh riêng.
 
-•  Đầu ra bàn giao rút gọn: cấu hình/lệnh chạy cặp Base–bản cuối; raw data của các lượt; bảng/biểu đồ P50/P95/P99, RPS và lỗi; danh sách ngắn thay đổi DB. EXPLAIN sau tối ưu là phần bổ sung, không chặn báo cáo rút gọn.
+•  Đầu ra bàn giao rút gọn: cấu hình/lệnh chạy Final; raw data các lượt Final; bảng Base–Final theo hai endpoint với P50/P95/P99, RPS và lỗi; metadata và giới hạn batch; danh sách ngắn thay đổi DB. EXPLAIN sau tối ưu là phần bổ sung, không chặn báo cáo rút gọn.
 
-•  Tiêu chí hoàn thành rút gọn: có thể chạy lại cặp Base–bản cuối theo hướng dẫn trên cùng workload/máy/dữ liệu; lưu đủ từng lượt và không giấu lỗi. Không yêu cầu tái lập đủ các mốc trung gian.
+•  Tiêu chí hoàn thành rút gọn: chạy đủ ba lượt Final cho mỗi endpoint theo workload/cấu hình Base lịch sử, giữ Base summary theo lượt, lưu đủ artifact Final và công khai giới hạn khác session/thời điểm cùng thiếu raw/script hash Base. Không gọi đây là cặp đo cùng phiên. Không yêu cầu tái lập đủ các mốc trung gian.
 
 Thành viên 2 — Concurrency Control Checkout, Idempotency-Key & Hủy đơn Có điều kiện
 
@@ -156,9 +152,9 @@ Thành viên 2 — Concurrency Control Checkout, Idempotency-Key & Hủy đơn C
 
 4. Triển khai hủy đơn bằng chuyển trạng thái có điều kiện (DELETE /api/orders/{orderId} và PUT /api/orders/{orderId}/status); chỉ hoàn kho khi chuyển trạng thái thành công.
 
-5. Kiểm tra tác động của update trực tiếp lên JPA persistence context; phối hợp Thành viên 3 chạy kịch bản tranh chấp món cuối, retry, timeout, hủy lặp và benchmark A/B checkout đồng thời trên cùng nền DB + Cache.
+5. Kiểm tra tác động của update trực tiếp lên JPA persistence context; với code đã chốt, chạy A/B có mục tiêu cho nhiều add-to-cart cùng customer/food và add-to-cart đồng thời checkout trên cùng customer. Không chạy lại toàn bộ checkout load benchmark.
 
-•  Đầu ra bàn giao: Tài liệu thiết kế luồng khóa/idempotency/trạng thái; migration SQL (schema.sql) và mã nguồn đã pass ArchitectureTest; báo cáo kết quả A/B checkout trước/sau (số request, số đơn, tồn kho đầu/cuối, oversell, đơn trùng, hoàn kho trùng, 409/deadlock, P95, RPS).
+•  Đầu ra bàn giao: Tài liệu thiết kế luồng khóa/idempotency/trạng thái; migration SQL (schema.sql) và mã nguồn đã pass ArchitectureTest; báo cáo A/B mục tiêu cho race giỏ (số request, status/SQLState, deadlock, rollback, audit tồn kho/giỏ/đơn).
 
 •  Tiêu chí hoàn thành: oversell = 0, tồn kho không âm, đơn trùng = 0, hoàn kho trùng = 0, khác payload dùng lại key bị từ chối rõ ràng, lỗi giữa chừng rollback toàn bộ.
 
@@ -174,7 +170,7 @@ Thành viên 3 — Caffeine Cache, Bộ kiểm thử Tích hợp/Tranh chấp & 
 
 4. Xây dựng bộ Integration Test tự động (Testcontainers MySQL + đa luồng `CountDownLatch`/`ExecutorService`) phủ toàn bộ 8 ca trong Ma trận kiểm thử bắt buộc (Mục 5) và cập nhật tài liệu openapi.yaml / README.md.
 
-5. Tổng hợp lại benchmark cache bật/tắt đã có và kết quả test suite hiện tại; không bắt buộc chạy thêm cache lạnh/hit ratio/CPU/RAM. Phối hợp Thành viên 1 hoàn thiện cặp Base–bản cuối và xuất báo cáo/biểu đồ dễ trình bày.
+5. Tổng hợp benchmark cache bật/tắt và test suite hiện tại; không bắt buộc chạy thêm cache lạnh/hit ratio/CPU/RAM. Dùng Maven suite 128 test đã báo cáo nếu xác nhận được log gắn với Final SHA và chạy sau thay đổi khóa giỏ; nếu không, chạy suite một lần trên Final rồi lưu log. Phối hợp Thành viên 1 hoàn thiện T1 bằng ba lượt Final mỗi endpoint theo workload Kaggle lịch sử; giữ Base summary cũ và nêu giới hạn batch/session/raw.
 
 •  Đầu ra bàn giao: Cấu hình Caffeine + danh sách cache key/TTL/invalidation + hướng dẫn bật/tắt cache; bộ Integration Test đa luồng cho 8 ca bắt buộc; log kiểm thử và phần phân tích/giới hạn trong báo cáo cuối pha.
 
@@ -190,7 +186,7 @@ Thành viên 3 — Caffeine Cache, Bộ kiểm thử Tích hợp/Tranh chấp & 
 
 Tuần 1 — Khảo sát, Chốt Thiết kế & Đo Baseline Đọc
 
-•  Thành viên 1: Khóa commit base, cấu hình Kaggle, tạo script dữ liệu benchmark lớn; chạy tối thiểu 3 lượt baseline đọc trên workload mới; xuất EXPLAIN các truy vấn thực đơn/đơn hàng. Cập nhật tiến độ: đã có benchmark `base`/`db`/`db-cache` và EXPLAIN trước/sau; còn thiếu cặp Base–source cuối ở `RATE=30` theo phạm vi nghiệm thu rút gọn.
+•  Thành viên 1: Chạy 3 lượt Final cho từng endpoint có baseline theo workload Kaggle lịch sử 50 VU/pacing 100 ms, warm-up 2 phút, đo 5 phút; ghi raw data và metadata. Cập nhật tiến độ: Base đã có ba lượt/endpoint trong summary CSV; Final SHA `8e27268c…` đã chốt; còn thiếu sáu lượt Final và A/B mục tiêu giỏ/checkout của Thành viên 2.
 
 •  Thành viên 2: Lần theo luồng checkout/hủy đơn hiện tại; thiết kế chi tiết SQL atomic update, khóa giỏ, bảng idempotency, mã lỗi HTTP và quy tắc chuyển trạng thái.
 
@@ -212,13 +208,13 @@ Tuần 3 — Benchmark Tổng thể trên Kaggle, Kiểm chứng & Báo cáo (l�
 
 1. Khôi phục DB về đúng trạng thái benchmark chuẩn trước mỗi lượt chạy.
 
-2. Theo phạm vi rút gọn, chỉ bắt buộc chạy cặp Base–bản cuối trên cùng máy, DB, dataset và workload. Bốn mốc dưới đây là lộ trình đầy đủ ban đầu, không bắt buộc để hoàn thành báo cáo/thuyết trình:
+2. Theo phạm vi rút gọn hiện hành, giữ Base summary lịch sử và chạy Final mới theo cùng workload/cấu hình đã ghi; hai batch khác session/thời điểm nên phải nêu giới hạn. Bốn mốc dưới đây là lộ trình đầy đủ ban đầu, không bắt buộc để hoàn thành báo cáo/thuyết trình:
 
 ◦  Mốc 1: Base (commit Pha 1)
 
 ◦  Mốc 2: DB (chỉ tối ưu truy vấn/index)
 
-◦  Mốc 3: DB + Cache. Benchmark bật/tắt ở `RATE=30` chưa có commit/MySQL metadata và không tách cache lạnh. Benchmark Kaggle `db-cache` có cache lạnh/ấm, dùng 50 VU/pacing 100 ms, MySQL 8.4.13 và SHA `02635a5`; source cache hiện tại đã đổi sau SHA này. Cặp Base–source cuối ở `RATE=30` vẫn là đầu ra bắt buộc.
+◦  Mốc 3: DB + Cache. Benchmark bật/tắt ở `RATE=30` thiếu commit/MySQL metadata. Benchmark Kaggle `db-cache` có cache lạnh/ấm, dùng 50 VU/pacing 100 ms, MySQL 8.4.13 và SHA `02635a5`; source cache hiện tại đã đổi sau SHA này. Giữ làm số liệu lịch sử/bổ sung.
 
 ◦  Mốc 4: DB + Cache + Concurrency Control (kiểm chứng không làm suy giảm hiệu năng đọc)
 

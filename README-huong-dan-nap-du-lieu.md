@@ -1,6 +1,6 @@
 # Hướng dẫn nạp dữ liệu Database (ByteMe)
 
-Tài liệu này hướng dẫn cách khởi tạo schema và nạp dữ liệu mẫu vào MySQL `8.4` để phát triển, kiểm thử API hoặc chạy benchmark.
+Khởi tạo schema và nạp dữ liệu mẫu vào MySQL `8.4.13` (local); benchmark Kaggle dùng MySQL 8.4 LTS và lưu patch version thực tế.
 
 ## 1. Thành phần dữ liệu
 
@@ -51,7 +51,13 @@ Sinh file SQL tạm từ thư mục gốc repo rồi nạp vào container:
 
 ## 3. Cách 2: Dùng MySQL cài trực tiếp (không qua Docker Compose)
 
-Đảm bảo bạn đã tạo sẵn database (mặc định `starter`) và user có quyền trên database đó. Chạy từ thư mục gốc repo:
+Đảm bảo MySQL 8.4 đã được cấu hình theo chuẩn trong [docs/database-design.md](docs/database-design.md). Tạo database mặc định `starter` với charset/collation chung và cấp quyền cho user trước khi nạp dữ liệu:
+
+```sql
+CREATE DATABASE starter CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_as_ci;
+```
+
+Chạy các lệnh sau từ thư mục gốc repo:
 
 * **Linux / macOS (bash):**
   ```bash

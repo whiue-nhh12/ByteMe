@@ -40,9 +40,11 @@ public class CartService {
     @Transactional
     public CartDto addToCart(long userId, AddToCartRequest request) {
         lockCustomer(userId);
+        // Acquire the food lock before touching cart_items. Checkout reserves the same food row
+        // before inserting order_items/clearing the cart, so this avoids an FK lock upgrade cycle.
+        FoodDto food = foodService.lockAvailableFoodForCart(request.foodId());
         Cart cart = cartRepository.findByUserId(userId)
                 .orElseGet(() -> cartRepository.save(Cart.builder().userId(userId).build()));
-        FoodDto food = foodService.getAvailableFood(request.foodId());
 
         Optional<CartItem> existingItem = cart.getItems().stream()
                 .filter(item -> item.getFoodId().equals(food.id()))
