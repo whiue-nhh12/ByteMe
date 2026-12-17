@@ -1112,6 +1112,94 @@ Nói “P95 thấp hơn 61,2% trong phép đo này”; không nói “mọi requ
 
 ## 8. Đọc các số đo cụ thể của phần người 3
 
+### Cách đọc mục 8: ba phép đo, ba loại tải khác nhau
+
+Các bảng bên dưới không phải ba lượt của cùng một benchmark. Chúng dùng workload khác nhau nên trả lời các câu hỏi khác nhau:
+
+| Phép đo | Mô hình tải | API chính | Câu hỏi mà phép đo trả lời |
+|---|---|---|---|
+| Cache bật/tắt `RATE=30` | k6 cố bắt đầu 30 iteration mỗi giây; mỗi iteration gọi một GET | Toàn menu, danh mục, chi tiết | Cùng tải đọc menu, cache bật có giảm latency không? |
+| Kaggle `50 VU` đọc riêng | 50 VU lặp một endpoint; mỗi VU nghỉ khoảng 0,1 giây giữa vòng | Một lượt chỉ đo foods category hoặc food detail | Một API đọc cụ thể hoạt động thế nào ở tải lặp lại, cache lạnh/ấm? |
+| A1 hỗn hợp tới `500 VU` | k6 tăng dần số VU; mỗi vòng gọi bốn API tuần tự | Foods, search, cart, login | Khi tải toàn hệ thống tăng mạnh, bản Base và Final phản ứng ra sao? |
+
+Không so trực tiếp P95 giữa các bảng này như thể chúng được đo cùng tải. RATE=30 đặt tốc độ iteration; VU là số luồng người dùng ảo. Dataset, endpoint, thời lượng và trạng thái cache cũng khác nhau.
+
+#### `VU`, `RATE`, `iteration` và `request` khác nhau thế nào?
+
+- **VU (virtual user)** là một luồng giả lập người dùng chạy kịch bản. Nó gửi request, chờ response, làm bước kế tiếp rồi lặp lại.
+- **Iteration** là một lần chạy hết kịch bản của một VU. Một iteration có thể chứa một request hoặc nhiều request.
+- **Request** là một lần gọi HTTP đến một endpoint.
+- **RPS/throughput** là số request thực tế hoàn tất trong một giây. Đây thường là kết quả quan sát, trừ khi workload dùng arrival-rate executor để đặt mục tiêu.
+
+Vì vậy `500 VU` không có nghĩa 500 request/giây. Một VU có thể phát nhiều request trong một giây nếu server trả lời nhanh; nếu server chậm, VU phải chờ và phát ít request hơn. Ngược lại `RATE=30` có nghĩa k6 cố giữ tốc độ **30 iteration bắt đầu mỗi giây**, không phải 30 VU.
+
+### Chi tiết benchmark cache bật/tắt `RATE=30`
+
+Script `team/member-3-cache/benchmark/cache-toggle/menu-cache-k6.js` dùng `constant-arrival-rate`, `rate=30`, `timeUnit='1s'`. Mỗi iteration trong script gọi đúng một GET, vì thế mục tiêu gần bằng 30 request/giây. Trong 5 phút đo chính, mục tiêu là khoảng `30 × 300 = 9.000` request. Có thêm warm-up 25 iteration/giây trong 1 phút và 30 giây settle; các số kết quả chính phải đọc ở phase `measure`, không trộn warm-up vào.
+
+Một iteration chọn một API theo tỷ lệ cố định:
+
+- 40% `GET /api/foods` — toàn menu, cache key `all`.
+- 30% `GET /api/foods?categoryId=N` — một category trong danh sách cấu hình.
+- 30% `GET /api/foods/{id}` — một food ID ACTIVE trong danh sách cấu hình.
+
+Ở mức mục tiêu trung bình, 30 request/giây tương ứng khoảng 12 request/giây toàn menu, 9 request/giây danh mục, 9 request/giây chi tiết. Tỷ lệ này là tỷ lệ cả giai đoạn; không nhất thiết từng giây có đúng chính xác số request đó. Các Trend riêng `menu_all_duration`, `menu_category_duration`, `food_detail_duration` giúp báo P95 cho từng nhóm API. Không có search, cart hoặc login trong workload chính này.
+
+`PRE_ALLOCATED_VUS=100` là số VU k6 chuẩn bị trước; `MAX_VUS=500` là trần có thể tăng tới để duy trì tốc độ. Hai số này không đổi mục tiêu RATE=30. Nếu k6 không đủ VU để phát request đúng lịch, `dropped_iterations` tăng; báo cáo lịch sử ghi nhận 0 dropped iteration. `MODE=warm` cũng chỉ là nhãn/workflow của script: backend vẫn phải thật sự khởi động bằng `APP_CACHE_ENABLED=true`; lượt cache-off phải dùng `APP_CACHE_ENABLED=false`.
+
+P95 của bảng RATE=30 là percentile riêng từng nhóm API trong phase đo. Ví dụ P95 toàn menu cache tắt `42.960 ms` và bật `12.169 ms` nghĩa là ở từng cấu hình, 95% request thuộc nhóm toàn menu có latency không vượt ngưỡng tương ứng; 5% còn lại chậm hơn. Không có nghĩa mọi request đều mất đúng số mili giây đó. Ba lượt mỗi trạng thái được tóm tắt bằng median của ba P95 riêng.
+
+### Chi tiết benchmark Kaggle `50 VU` cho cache
+
+Đây là workload khác với RATE=30. Script `kaggle/benchmark/run-read.sh` chọn `ENDPOINT=foods` hoặc `ENDPOINT=food_detail`, rồi chạy **một endpoint cho mỗi lượt** bằng `--vus 50 --duration 5m`. `foods_read.js` gửi một GET cho mỗi iteration rồi `sleep(0.1)`, tức mỗi VU chờ khoảng 100 ms sau response trước khi lặp. Tổng RPS không được cố định bởi script; nó phụ thuộc latency server, 50 VU, thời gian nghỉ và scheduling. Vì thế báo cáo có thể thấy khoảng 470–484 RPS dù chỉ có 50 VU.
+
+`foods` trong script là `GET /api/foods?categoryId=...`; `food_detail` là `GET /api/foods/{id}`. Mỗi endpoint chạy ba lượt. Warm-up có thể gửi request để làm cache ấm hoặc để idle nhằm giữ cache ứng dụng lạnh; database vẫn giữ nguyên theo quy trình. P95 danh mục và detail trong bảng là số đo của từng endpoint riêng, không phải P95 gộp mọi API.
+
+Báo cáo lịch sử ghi dataset 6.000 món, MySQL 8.4.13, máy Kaggle 4 vCPU/31 GiB RAM. Mốc `db-cache` dùng source SHA cũ; tài liệu đã ghi cơ chế cache-fill/invalidation đổi sau đó. Do vậy số liệu giúp hiểu workload và xu hướng, nhưng không nên trình bày như benchmark của đúng source hiện tại.
+
+### Chi tiết benchmark A1 hỗn hợp tới `500 VU`
+
+Script `kaggle/benchmark/phase1_mixed.js` đặt các stage:
+
+| Khoảng | Target cuối stage | Thay đổi tải |
+|---|---:|---|
+| 30 giây | 50 VU | từ 0 lên 50 |
+| 1 phút | 200 VU | từ 50 lên 200 |
+| 1 phút | 500 VU | từ 200 lên 500 |
+| 30 giây | 0 VU | hạ tải về 0 |
+
+Tổng lượt khoảng 3 phút. Stage tăng/giảm dần tới target. `500 VU` là đỉnh cuối giai đoạn tăng, **không phải 500 VU được giữ ổn định trong cả một phút**.
+
+Mỗi VU lần lượt gọi bốn API trong mỗi iteration:
+
+1. `GET /api/foods` — đọc danh sách món.
+2. `GET /api/foods/search?q=Phở` — tìm món.
+3. `GET /api/cart` — đọc giỏ hàng bằng Bearer token.
+4. `POST /api/auth/token` — đăng nhập, có chi phí BCrypt.
+5. Nghỉ `THINK_TIME=0.1` giây rồi lặp lại.
+
+Các request trong một vòng là tuần tự đối với từng VU; nhiều VU khác nhau mới chạy đồng thời. Vì một vòng có bốn request, tổng request/s có thể lớn hơn số VU nếu server trả lời nhanh và VU kịp lặp nhiều vòng. Báo cáo ghi Base khoảng 101,6 RPS và Final khoảng 740,23 RPS; đây là throughput thực tế của tất cả request trong workload, không phải RPS foods riêng.
+
+Trong bảng A1:
+
+- `foods_duration`, `search_duration`, `cart_duration`, `login_duration` là latency riêng của từng API.
+- P95 tổng là percentile tính trên các HTTP request trong workload; nó không phải trung bình hay tổng của bốn P95 riêng.
+- `auth_throttled_503` đếm số lần login bị AuthBulkhead từ chối có chủ đích.
+- `unexpected_http_errors` tách lỗi ngoài dự kiến khỏi 503 chủ đích.
+- CPU Java/MySQL và CPU host được lấy mẫu trong thời gian chạy, không gắn với riêng một API.
+
+Final có P95 riêng cho foods/search/cart khoảng 254–293 ms, còn login P95 khoảng 2.640 ms; P95 tổng khoảng 363 ms. Final cũng có median khoảng 32.027 response `503 AUTH_OVERLOADED` mỗi lượt. k6 mặc định tính HTTP 503 vào `http_req_failed`, dù benchmark đánh dấu 503 đó là hành vi chấp nhận được và ghi `unexpected_http_errors=0`. Vì vậy phải đọc cả metric lỗi tổng lẫn metric lỗi ngoài dự kiến.
+
+### Cách hiểu các cột số liệu
+
+- **P50/median:** một nửa request nhanh hơn hoặc bằng mức này, một nửa chậm hơn hoặc bằng.
+- **P95:** 95% request nhanh hơn hoặc bằng ngưỡng này; 5% chậm hơn. Đây là cách xem phần đuôi chậm phổ biến, không phải thời gian của mọi request.
+- **P99:** 99% request nhanh hơn hoặc bằng; 1% chậm hơn. P99 nhạy với những request rất chậm.
+- **RPS:** request thực tế mỗi giây. Xem tên bảng để biết nó là tổng workload hay API riêng.
+- **CPU Java/MySQL:** phần trăm CPU trung bình/đỉnh của tiến trình tương ứng. Trên máy 4 vCPU, Java `369,83%` nghĩa xấp xỉ 3,7 lõi CPU được dùng trung bình theo cách báo cáo Linux, không phải 369% toàn bộ máy.
+- **HTTP error / check:** response ngoài status mong đợi hoặc assertion của k6 thất bại. Với A1, 503 chủ đích cần được tách riêng.
+- **Dropped iteration:** k6 không khởi chạy được iteration đúng lịch trong arrival-rate workload; nếu khác 0 thì tải mục tiêu không được tạo đủ.
+- **Cache cold/warm:** trạng thái cache ứng dụng khi bắt đầu đo; không có nghĩa database cũng cold/warm.
 ### Cache: bộ bật/tắt RATE=30
 
 | Metric | Toàn menu | Danh mục | Chi tiết |
