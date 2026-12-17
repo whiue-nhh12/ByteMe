@@ -963,3 +963,136 @@ Bạn có thể tự trả lời các câu này sau khi đọc tài liệu:
 7. Cache bị xóa ở backend A thì backend B có nhận biết ngay không?
 
 Nếu bạn giải thích được câu trả lời bằng cách lần theo file, bạn đã nắm được luồng chính; chưa cần thuộc từng API của Java.
+
+## 13. Đọc benchmark: 500 VU, RATE=30 và các số đo
+
+Hai con số `500 VU` và `RATE=30` không phải hai cách viết của cùng một tải. Chúng đến từ các script k6 khác nhau, dùng cách tạo request khác nhau và trả lời câu hỏi khác nhau.
+
+### 13.1 VU là gì?
+
+**VU** viết tắt của *virtual user* — người dùng ảo do k6 điều khiển. Hãy tưởng tượng mỗi VU là một nhân viên robot làm theo kịch bản:
+
+```text
+gửi request -> chờ response -> làm bước tiếp theo -> nghỉ think time -> lặp lại
+```
+
+Một VU không đồng nghĩa một request/giây. Nếu server trả lời chậm, VU đó mất nhiều thời gian chờ và tạo ít request hơn. Nếu server trả lời nhanh, VU hoàn thành vòng lặp nhanh hơn và có thể gửi nhiều request hơn trong cùng một giây.
+
+VU cũng không nhất thiết là người dùng thật hay một kết nối HTTP luôn bận. Nó là một luồng thực hiện kịch bản trong bài tải.
+
+### 13.2 Benchmark hỗn hợp “500 VU” chạy thế nào?
+
+Script: `kaggle/benchmark/phase1_mixed.js`; cách chạy và lưu log: `kaggle/benchmark/run-mixed-a2.sh`.
+
+Trong `options.stages`, tải thay đổi như sau:
+
+| Thời gian | Target ở cuối giai đoạn | Diễn giải |
+|---|---:|---|
+| 30 giây | 50 VU | tăng từ 0 lên 50 |
+| 1 phút | 200 VU | tăng từ 50 lên 200 |
+| 1 phút | 500 VU | tăng từ 200 lên 500 |
+| 30 giây | 0 VU | giảm từ 500 về 0 |
+
+Tổng kịch bản khoảng 3 phút. Các stage ramp từ mức trước tới target; **500 là đỉnh ở cuối stage thứ ba, không phải 500 VU được giữ ổn định suốt một khoảng dài**. Vì vậy cách nói chính xác là “kịch bản tăng tải tới đỉnh 500 VU”.
+
+Mỗi VU chạy một vòng lặp gồm bốn HTTP request **tuần tự**:
+
+1. `GET /api/foods` — danh sách món.
+2. `GET /api/foods/search?q=Phở` — tìm món.
+3. `GET /api/cart` — đọc giỏ hàng, gửi Bearer token.
+4. `POST /api/auth/token` — đăng nhập, thực hiện xác thực mật khẩu.
+5. `sleep(0.1)` — nghỉ 0,1 giây rồi VU bắt đầu vòng tiếp.
+
+Ba request đọc/giỏ không chạy song song trong cùng một vòng VU; VU chờ từng response rồi mới gửi request kế. Nhiều VU khác nhau thì hoạt động đồng thời. Hàm `setup()` kiểm tra health và đăng nhập một lần để lấy token dùng cho request cart; việc đăng nhập lặp lại trong kịch bản chính vẫn là một trong bốn request của mỗi vòng.
+
+#### Vì sao 500 VU không bằng 500 request/s?
+
+Một VU có thể phát nhiều request trong một giây nếu vòng lặp ngắn, hoặc rất ít nếu server chậm. Mỗi vòng còn có bốn request và thời gian nghỉ. Vì thế throughput (RPS) là **kết quả đo**, không phải con số được đặt bằng 500.
+
+Trong báo cáo hỗn hợp, Base khoảng `101,6 RPS`, Final khoảng `740,23 RPS`. Final phục vụ nhanh hơn nên các VU hoàn thành nhiều vòng hơn. RPS cao hơn 500 không mâu thuẫn với đỉnh 500 VU: một vòng có bốn request, mỗi VU có thể hoàn thành nhiều vòng trong một giây nếu response nhanh.
+
+Tải này chủ yếu trả lời: **khi có nhiều phiên người dùng chạy đồng thời, toàn hệ thống và các API liên quan phản ứng ra sao?** Nó không cô lập riêng tác động của cache. Base và Final khác nhau ở nhiều thay đổi tích hợp như DB/index, cache, giới hạn xác thực và retry; không thể quy toàn bộ chênh lệch chỉ cho một thay đổi.
+
+### 13.3 RATE=30 chạy thế nào?
+
+Script: `team/member-3-cache/benchmark/cache-toggle/menu-cache-k6.js`.
+
+Script dùng executor `constant-arrival-rate` với `rate=30`, `timeUnit='1s'`. Nghĩa là k6 cố **bắt đầu 30 iteration mỗi giây** trong phase đo. Mỗi iteration ở script này chỉ gọi **một** HTTP GET, nên mục tiêu gần tương đương 30 request/giây.
+
+Đo chính mặc định kéo dài 5 phút:
+
+```text
+30 iteration/giây × 300 giây ≈ 9.000 request đo
+```
+
+Có thể lệch một request do ranh giới thời gian và cách k6 lập lịch. Trước đo, script có warm-up 25 iteration/giây trong 1 phút; sau đó chờ 30 giây trước khi bắt đầu phase đo. Warm-up và phase đo có tag khác nhau, nên khi đọc báo cáo phải dùng dữ liệu `phase=measure` để trả lời kết quả chính.
+
+`PRE_ALLOCATED_VUS=100` và `MAX_VUS=500` ở script này là số VU k6 cấp sẵn/tối đa để duy trì arrival rate. Chúng **không có nghĩa đang tạo 100 hoặc 500 request/giây**. Nếu VU hiện có không đủ vì response chậm, k6 có thể tăng số VU tới giới hạn. Nếu vẫn không theo kịp, `dropped_iterations` tăng — tức k6 bỏ lỡ một số lần bắt đầu request theo lịch. Các lượt được báo cáo có 0 dropped iteration.
+
+Mỗi iteration chọn endpoint theo tỷ lệ cố định 40/30/30:
+
+- 40% `GET /api/foods` — toàn menu, key cache `all`.
+- 30% `GET /api/foods?categoryId=N` — một trong các category đã cấu hình.
+- 30% `GET /api/foods/{id}` — một trong các food ID ACTIVE đã cấu hình.
+
+Vì mỗi iteration chỉ gọi một endpoint, ở 30 request/s mục tiêu tương ứng trung bình xấp xỉ 12 request/s toàn menu, 9 request/s danh mục và 9 request/s chi tiết. Đây là tỷ lệ dài hạn; từng giây có thể dao động do iteration được phân phối theo VU/lịch của k6.
+
+Bộ đo này trả lời câu hỏi hẹp hơn: **với cùng một tải đọc menu mục tiêu, bật cache làm thay đổi thời gian phản hồi của từng loại API đọc ra sao?** Nó không có API search, cart hay login trong workload đo chính.
+
+### 13.4 `MODE=warm` có tự bật cache không?
+
+Không. `MODE` trong script chủ yếu gắn nhãn cho kết quả và quyết định cách setup “làm nóng” key. Cấu hình thật của backend phải được đặt khi khởi động:
+
+- Cache bật: backend chạy với `APP_CACHE_ENABLED=true`.
+- Cache tắt: backend chạy với `APP_CACHE_ENABLED=false`.
+
+Ở mode bật, setup gọi các endpoint/key để lấp cache trước. Ở mode tắt, các request tương tự làm nóng đường JVM/database nhưng manager no-op không giữ cache. Nếu chỉ đổi `MODE` mà không khởi động backend với property tương ứng, phép so bật/tắt sẽ không đúng.
+
+Để so công bằng, cần giữ nguyên RATE, duration, endpoint IDs, dataset, backend commit, máy, JVM, MySQL và mọi cấu hình khác; chỉ thay `APP_CACHE_ENABLED`. Hồ sơ ZIP lịch sử của phép RATE=30 thiếu một số metadata như source SHA và môi trường, nên kết quả hữu ích để hiểu xu hướng nhưng khó tái lập độc lập đầy đủ.
+
+### 13.5 Số đo ứng với API nào?
+
+Mỗi metric phải đọc cùng tên/tags của nó. Không phải mọi con số trong báo cáo đều nói về cùng một API.
+
+| Metric/bảng | Phạm vi đo | Cách hiểu |
+|---|---|---|
+| `foods_duration` trong benchmark 500 VU | `GET /api/foods` | thời gian response riêng API danh sách món |
+| `search_duration` | `GET /api/foods/search` | riêng API tìm kiếm |
+| `cart_duration` | `GET /api/cart` | riêng API giỏ hàng |
+| `login_duration` | `POST /api/auth/token` | riêng API login; gồm cả response 503 nếu bulkhead từ chối |
+| P95 “tổng” / `http_req_duration` | các request HTTP trong workload chính | gộp nhiều endpoint; không phải riêng menu hay riêng login |
+| `menu_all_duration` | `GET /api/foods` không lọc | riêng nhóm toàn menu trong RATE=30 |
+| `menu_category_duration` | `GET /api/foods?categoryId=N` | gộp các ID category trong nhóm danh mục |
+| `food_detail_duration` | `GET /api/foods/{id}` | gộp các ID món trong nhóm detail |
+| RPS/requests | toàn workload hoặc được tag/lọc theo endpoint | số request thực tế hoàn tất mỗi giây; cần xem bảng/tag để biết phạm vi |
+| Java CPU, MySQL CPU, host CPU | tiến trình hoặc máy trong khoảng chạy | tài nguyên hệ thống, không phải độ trễ của một API cụ thể |
+
+#### “Tổng” không phải là trung bình của các P95 endpoint
+
+P95 tổng được tính từ tập thời gian của các request trong phạm vi tổng hợp. Nó **không** bằng phép cộng hay trung bình các P95 riêng lẻ. Ví dụ P95 của foods, search, cart, login có thể khác nhau; P95 tổng sắp xếp toàn bộ quan sát cùng nhau rồi lấy percentile 95.
+
+Muốn trả lời “API foods nhanh tới đâu?” hãy xem hàng `GET /api/foods` hoặc trend `foods_duration`. Muốn trả lời “cả hệ thống trong workload này ra sao?” mới dùng metric tổng.
+
+#### P95 nghĩa là gì?
+
+P95 (percentile thứ 95) là ngưỡng mà 95% response đo được nhanh bằng hoặc nhanh hơn ngưỡng đó; 5% còn lại chậm hơn. Ví dụ P95 `293 ms` cho foods nghĩa khoảng 95 trong 100 request foods có thời gian không vượt khoảng 293 ms trong lượt đo đó. Nó không có nghĩa “mọi request mất 293 ms” hoặc “nhanh hơn 95%”.
+
+Khi báo cáo ba lượt, “median P95” thường là lấy P95 riêng của từng lượt rồi chọn trung vị trong ba con số. Nó không nhất thiết là P95 tính trên một file đã gộp cả ba lượt.
+
+### 13.6 Thời gian response được tính từ đâu?
+
+Trong k6, script lưu `response.timings.duration` vào Trend. Đây là thời gian của một HTTP request từ lúc gửi request cho tới khi nhận xong response, theo định nghĩa timing của k6. Nó không bao gồm `sleep(thinkTime)` sau request; think time làm giảm tốc độ VU tạo request nhưng không cộng vào latency của request vừa đo.
+
+- RATE=30 lưu riêng Trend cho toàn menu, category và detail.
+- Benchmark 500 VU lưu Trend riêng foods/search/cart/login.
+- k6 cũng xuất summary/CSV để tính phân vị, số request, check và lỗi.
+
+Script shell đồng thời chạy `pidstat` để lấy CPU/RAM theo tiến trình Java, MySQL, k6; `mpstat`/`vmstat` theo dõi máy. Các công cụ lấy mẫu mỗi giây. Những số CPU là mức dùng tài nguyên trong khoảng benchmark, không gắn riêng cho một endpoint.
+
+### 13.7 Đọc kết quả 500 VU mà không hiểu nhầm
+
+Trong A2, Final có P95 riêng khoảng 293 ms cho foods, 254 ms search, 278 ms cart; P95 login khoảng 2.640 ms. P95 tổng khoảng 363 ms. Các số này lần lượt nói về từng endpoint hoặc tổng workload, không phải cùng một phép đo API.
+
+Final cũng có khoảng 32 nghìn login response `503 AUTH_OVERLOADED` mỗi lượt median. Đây là hành vi từ chối có chủ đích khi bulkhead đầy. k6 tính 503 vào `http_req_failed` mặc định, vì vậy báo cáo tách thêm `unexpected_http_errors` và `auth_throttled_503`. Khi diễn giải, phải nói rõ vừa có response 503 chủ đích, vừa có lỗi ngoài dự kiến bằng 0 trong các lượt được báo cáo.
+
+Cuối cùng, A2 là phép so **Base với Final tích hợp nhiều thay đổi**. Nó cho thấy bản Final tổng thể hoạt động khác Base trong workload đã chạy, nhưng không chứng minh chỉ riêng cache hoặc chỉ riêng AuthBulkhead tạo ra toàn bộ mức cải thiện.
